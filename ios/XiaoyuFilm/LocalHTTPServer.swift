@@ -275,36 +275,71 @@ final class LocalHTTPServer {
             handleAPI(req, conn)
             return
         }
-        serveStatic(path, conn)
+        serveStatic(req, conn)
     }
 
     // MARK: - 静态文件
 
-    private func serveStatic(_ path: String, _ conn: NWConnection) {
+    private func serveStatic(_ req: Request, _ conn: NWConnection) {
         guard let root = siteRoot else {
             sendText("app bundle missing site/", 500, conn)
             return
         }
-        var rel = path
+        var rel = req.path
         if rel.isEmpty || rel == "/" { rel = "/index/tuijian.html" }
 
         let full = root + rel
-        if !FileManager.default.fileExists(atPath: full) {
-            if rel.hasSuffix(".html") {
-                // 没这个页面：必须用 302 跳走，不能直接回页面内容，
-                // 否则浏览器地址栏还停在旧路径，页面里的相对资源会全部 404（裸 HTML）。
-                redirect("/index/tuijian.html", conn)
-            } else {
-                sendText("404", 404, conn)
-            }
+        if FileManager.default.fileExists(atPath: full) {
+            sendSiteFile(full, rel, conn)
             return
         }
+
+        // 影片专属页 /index/pianku/<分类>/<源-id>.html —— 收藏夹和历史里存的就是这种地址，
+        // 文件本身不存在，内容用同分类的入口模板，页面 JS 按 URL 里的编号自己打开影片。
+        // 以前这里直接 302 到推荐页，路径一换编号就丢了，表现就是「点收藏跳首页」。
+        if let cat = piankuDetailCat(rel) {
+            let tpl = root + "/index/pianku/" + cat + ".html"
+            if FileManager.default.fileExists(atPath: tpl) {
+                sendSiteFile(tpl, rel, conn)
+                return
+            }
+        }
+
+        // 老链接 /index/yonghu.html 这类，页面其实在根目录
+        if rel.hasPrefix("/index/") {
+            let base = "/" + (rel as NSString).lastPathComponent
+            if FileManager.default.fileExists(atPath: root + base) {
+                var loc = base
+                if !req.query.isEmpty { loc += "?" + req.query }
+                redirect(loc, conn)
+                return
+            }
+        }
+
+        if rel.hasSuffix(".html") {
+            var loc = "/index/tuijian.html"
+            if !req.query.isEmpty { loc += "?" + req.query }
+            redirect(loc, conn)
+        } else {
+            sendText("404", 404, conn)
+        }
+    }
+
+    /// /index/pianku/dianying/bdzy-12345.html → "dianying"
+    private func piankuDetailCat(_ path: String) -> String? {
+        let pat = "^/index/pianku/([a-z0-9]+)/[A-Za-z0-9][A-Za-z0-9_-]*\\.html$"
+        guard let re = try? NSRegularExpression(pattern: pat) else { return nil }
+        let ns = path as NSString
+        guard let m = re.firstMatch(in: path, range: NSRange(location: 0, length: ns.length)),
+              m.numberOfRanges > 1 else { return nil }
+        return ns.substring(with: m.range(at: 1))
+    }
+
+    private func sendSiteFile(_ full: String, _ rel: String, _ conn: NWConnection) {
         guard let data = FileManager.default.contents(atPath: full) else {
             sendText("404", 404, conn)
             return
         }
-        // HTML 里注入一小段桥接脚本：给 /api/* 自动带登录令牌、回存新令牌、请求超时兜底。
-        // 站点文件本身不用改，网页版 / 安卓版继续用 cookie，不受影响。
         if (full as NSString).pathExtension.lowercased() == "html",
            let html = String(data: data, encoding: .utf8) {
             send(data: Data(injectBridge(html).utf8),
