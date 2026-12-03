@@ -67,6 +67,7 @@ function catIdOf(name) {
   return '';
 }
 let PROXY = false;        // 由 detectProxy() 决定：走 serve.py 的 /proxy 还是直连
+let LOCAL = false;        // 本地版（App 内 127.0.0.1 服务）：m3u8 一律走 /hls 真代理
 
 const $ = id => document.getElementById(id);
 
@@ -91,7 +92,8 @@ async function detectProxy() {
     const r = await fetch('/__alive', { cache: 'no-store' });
     const j = await r.json();
     PROXY = !!j.proxy;
-  } catch (e) { PROXY = false; }
+    LOCAL = !!j.local;
+  } catch (e) { PROXY = false; LOCAL = false; }
   return PROXY;
 }
 
@@ -1573,16 +1575,13 @@ function playUrl(url) {
 
   if (nativeOk) {
     // iOS / macOS Safari：原生播放器直接吃 m3u8，不需要 hls.js。
-    // 关键：优先直连 CDN（速度取决于手机网络，通常远快于经手机上的
-    // Python 服务转发每个 ts 分片）；直连失败再退回服务端剥壳代理。
+    // 本地版（LOCAL）一律先走 /hls 真代理：清单和分片都由 App 带上 UA + Referer 去拉，
+    // AVPlayer 自己直连 CDN 不带这些头，虎牙这类源会直接拒，表现就是一直黑屏转圈。
     var isIOS2 = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
                  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    var nativeTry = isIOS2 && isM3u8 ? url : playSrc;
+    var nativeTry = (isIOS2 && isM3u8 && !LOCAL) ? url : playSrc;
     v.src = nativeTry;
     v.play().catch(function () {});
-    // 兜底：iOS 上 hls.js 根本用不了（它依赖 MSE，iOS Safari 不支持），
-    // 之前 3.5 秒误判就回退到 hls.js，结果弹「播放内核加载失败」。
-    // 现在改成：只在非 iOS 上回退；iOS 给更长等待 + 明确提示，不回退。
     var tk = playToken;
     var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
                 (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -1592,12 +1591,15 @@ function playUrl(url) {
         if (!v.currentTime && v.readyState < 2) startHlsProxy(url);
       }, 3500);
     } else {
-      // iOS：直连没起来就换服务端剥壳代理再试，仍不行才提示换线路
+      // iOS 上 hls.js 用不了（依赖 MSE），只能在「代理」和「直连」之间换一次
       setTimeout(function () {
         if (tk !== playToken) return;
-        if (!v.currentTime && v.readyState < 2 && nativeTry !== playSrc) {
-          v.src = playSrc;
-          v.play().catch(function () {});
+        if (!v.currentTime && v.readyState < 2) {
+          var alt = (nativeTry === url) ? playSrc : url;
+          if (alt !== nativeTry) {
+            v.src = alt;
+            v.play().catch(function () {});
+          }
           var tk2 = playToken;
           setTimeout(function () {
             if (tk2 !== playToken) return;
