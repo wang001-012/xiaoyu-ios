@@ -41,7 +41,8 @@ jobs:
         run: |
           set -e
           cd ios
-          cp -f ../小宇影视离线版.html XiaoyuFilm/offline.html
+          # 站点文件已经在 XiaoyuFilm/site/ 里，页面运行时自己连源站
+          ls XiaoyuFilm/site/index | head -8
           rm -rf build && mkdir -p build
           xcodebuild \
             -project XiaoyuFilm.xcodeproj \
