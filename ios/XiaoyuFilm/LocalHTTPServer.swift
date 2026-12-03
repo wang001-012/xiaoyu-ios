@@ -242,7 +242,7 @@ final class LocalHTTPServer {
             return
         }
         if path == "/__alive" {
-            sendJSON(["ok": true, "proxy": true, "dlna": false, "user": NSNull()], conn)
+            sendJSON(["ok": true, "proxy": true, "local": true, "dlna": false, "user": NSNull()], conn)
             return
         }
         if path == "/proxy" {
@@ -250,11 +250,11 @@ final class LocalHTTPServer {
             return
         }
         if path == "/hls" {
-            if let target = queryValue(req.query, "url"), !target.isEmpty {
-                redirect(target, conn)
-            } else {
-                sendJSON(["ok": false, "error": "missing url"], conn)
-            }
+            handleHls(req, conn)
+            return
+        }
+        if path == "/seg" {
+            handleSeg(req, conn)
             return
         }
         if path.hasPrefix("/api/") {
@@ -345,6 +345,208 @@ final class LocalHTTPServer {
             return
         }
         fetch(target, conn, allowDowngrade: true)
+    }
+
+    // MARK: - HLS 真代理
+    //
+    // 之前 /hls 只是 302 跳到源地址，等于让 AVPlayer 自己去拉 m3u8 —— 它不会带
+    // Referer / 站点 UA，虎牙这类 CDN 直接拒绝，画面就一直黑着转圈。
+    // 现在改成：App 自己把清单拉回来，把里面每条分片地址改写成 /seg?url=...，
+    // 所有对外请求都由这里带上 UA + Referer，播放器只跟 127.0.0.1 打交道。
+
+    private func targetURL(_ req: Request) -> URL? {
+        guard let raw = queryValue(req.query, "url"),
+              let decoded = raw.removingPercentEncoding else { return nil }
+        return URL(string: decoded)
+    }
+
+    private func referer(_ url: URL) -> String {
+        var s = "\(url.scheme ?? "https")://\(url.host ?? "")/"
+        // 虎牙系 CDN 认自己站点的来源，同域根比空 Referer 更容易放行
+        if let h = url.host?.lowercased(), h.contains("huyall") || h.contains("huya") {
+            s = "https://www.huya.com/"
+        }
+        return s
+    }
+
+    /// attempt 0：带同域 Referer；1：去掉 Referer；2：https 降级 http
+    /// 采集站 CDN 的校验五花八门，三种都试一遍比只试一种活得久。
+    private func load(_ url: URL, attempt: Int, timeout: TimeInterval,
+                      done: @escaping (Data?, HTTPURLResponse?, Error?) -> Void) {
+        var r = URLRequest(url: url)
+        r.timeoutInterval = timeout
+        r.setValue(ua, forHTTPHeaderField: "User-Agent")
+        if attempt != 1 { r.setValue(referer(url), forHTTPHeaderField: "Referer") }
+        r.setValue("*/*", forHTTPHeaderField: "Accept")
+        r.setValue("zh-CN,zh;q=0.9", forHTTPHeaderField: "Accept-Language")
+
+        session.dataTask(with: r) { [weak self] data, resp, err in
+            guard let self = self else { return }
+            let http = resp as? HTTPURLResponse
+            let bad = (http?.statusCode ?? 200) >= 400
+
+            if attempt < 2, err != nil || bad {
+                if attempt == 0 {
+                    self.load(url, attempt: 1, timeout: timeout, done: done)
+                    return
+                }
+                if attempt == 1, url.scheme == "https",
+                   var c = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+                    c.scheme = "http"
+                    if let h = c.url {
+                        self.load(h, attempt: 2, timeout: timeout, done: done)
+                        return
+                    }
+                }
+            }
+            done(data, http, err)
+        }.resume()
+    }
+
+    private func proxyPath(_ u: URL) -> String {
+        let s = u.absoluteString
+        let enc = s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? s
+        if s.lowercased().contains(".m3u8") {
+            return "/hls?url=" + enc
+        }
+        return "/seg?url=" + enc
+    }
+
+    private func rewrite(_ text: String, base: URL) -> String {
+        var out: [String] = []
+        for raw in text.components(separatedBy: "\n") {
+            let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if line.isEmpty { out.append(""); continue }
+
+            if line.hasPrefix("#") {
+                var l = line
+                if let r = l.range(of: "URI=\"") {
+                    let after = l[r.upperBound...]
+                    if let q = after.firstIndex(of: "\"") {
+                        let u = String(after[..<q])
+                        if let abs = URL(string: u, relativeTo: base)?.absoluteURL {
+                            l = l.replacingCharacters(in: r.upperBound..<q, with: proxyPath(abs))
+                        }
+                    }
+                }
+                out.append(l)
+                continue
+            }
+
+            if let abs = URL(string: line, relativeTo: base)?.absoluteURL {
+                out.append(proxyPath(abs))
+            } else {
+                out.append(line)
+            }
+        }
+        return out.joined(separator: "\n")
+    }
+
+    private func findM3U8(in text: String, base: URL) -> URL? {
+        // 有些源给的是分享页，地址在 JS 里且带 \/ 转义
+        let cleaned = text.replacingOccurrences(of: "\\/", with: "/")
+        let ns = cleaned as NSString
+        let p = "https?://[^\"'\\s\\\\<>]+\\.m3u8[^\"'\\s\\\\<>]*"
+        guard let re = try? NSRegularExpression(pattern: p, options: [.caseInsensitive]) else { return nil }
+        guard let m = re.firstMatch(in: cleaned, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        let s = ns.substring(with: m.range)
+        return URL(string: s) ?? URL(string: s, relativeTo: base)?.absoluteURL
+    }
+
+    private func handleHls(_ req: Request, _ conn: NWConnection) {
+        guard let target = targetURL(req) else {
+            sendText("bad url", 400, conn)
+            return
+        }
+
+        load(target, attempt: 0, timeout: 20) { [weak self] data, resp, err in
+            guard let self = self else { return }
+            guard let data = data, err == nil, !data.isEmpty else {
+                self.sendText("upstream error", 502, conn)
+                return
+            }
+            let finalURL = resp?.url ?? target
+            let text = String(data: data, encoding: .utf8) ?? ""
+
+            if text.contains("#EXTM3U") {
+                let out = self.rewrite(text, base: finalURL)
+                self.send(data: Data(out.utf8),
+                          mime: "application/vnd.apple.mpegurl", path: "/hls.m3u8", conn)
+                return
+            }
+
+            // 不是清单：可能是分享页 / 接口 JSON，抠出真清单再拉一层
+            if let m = self.findM3U8(in: text, base: finalURL) {
+                self.load(m, attempt: 0, timeout: 20) { d2, r2, e2 in
+                    guard let d2 = d2, e2 == nil,
+                          let t2 = String(data: d2, encoding: .utf8), t2.contains("#EXTM3U") else {
+                        self.sendText("no playlist", 502, conn)
+                        return
+                    }
+                    let out = self.rewrite(t2, base: r2?.url ?? m)
+                    self.send(data: Data(out.utf8),
+                              mime: "application/vnd.apple.mpegurl", path: "/hls.m3u8", conn)
+                }
+                return
+            }
+
+            // 单文件视频（mp4 等）直接透传
+            if let ct = resp?.mimeType, ct.contains("video") || ct.contains("octet-stream") {
+                self.send(data: data, mime: ct, path: "/hls.mp4", conn)
+                return
+            }
+            self.sendText("not m3u8", 502, conn)
+        }
+    }
+
+    /// 找 TS 起点：某些源把分片包成 JPEG，前面是图片数据，后面才是 188 字节一包的 TS
+    private func findTsStart(_ d: Data) -> Int? {
+        let b = [UInt8](d)
+        guard b.count > 188 * 4 else { return nil }
+        let limit = min(b.count - 188 * 3, 16384)
+        var i = 0
+        while i < limit {
+            if b[i] == 0x47, b[i + 188] == 0x47, b[i + 376] == 0x47 {
+                return i
+            }
+            i += 1
+        }
+        return nil
+    }
+
+    private func handleSeg(_ req: Request, _ conn: NWConnection) {
+        guard let target = targetURL(req) else {
+            sendText("bad url", 400, conn)
+            return
+        }
+
+        load(target, attempt: 0, timeout: 30) { [weak self] data, resp, err in
+            guard let self = self else { return }
+            guard var body = data, err == nil else {
+                self.sendText("seg error", 502, conn)
+                return
+            }
+            // 有些子清单地址没有 .m3u8 后缀，被当成分片转到这里：还是得按清单改写
+            if let text = String(data: body, encoding: .utf8), text.contains("#EXTM3U") {
+                let out = self.rewrite(text, base: resp?.url ?? target)
+                self.send(data: Data(out.utf8),
+                          mime: "application/vnd.apple.mpegurl", path: "/seg.m3u8", conn)
+                return
+            }
+            var mime = self.mimeType(target.path)
+            if let ct = resp?.mimeType, !ct.isEmpty,
+               mime == "application/octet-stream" || mime == "image/jpeg" || mime == "image/png" {
+                mime = ct
+            }
+            // JPEG/PNG 外壳的假分片：剥掉图片部分，按 TS 包对齐交给播放器
+            let low = target.path.lowercased()
+            if (low.hasSuffix(".jpg") || low.hasSuffix(".jpeg") || low.hasSuffix(".png")),
+               let start = self.findTsStart(body), start > 0 {
+                body = body.subdata(in: start..<body.count)
+                mime = "video/mp2t"
+            }
+            self.send(data: body, mime: mime, path: "/seg", conn)
+        }
     }
 
     private func fetch(_ url: URL, _ conn: NWConnection, allowDowngrade: Bool) {
@@ -806,7 +1008,9 @@ final class LocalHTTPServer {
     }
 
     private func send(data: Data, mime: String, path: String, _ conn: NWConnection) {
+        // 清单和分片必须不缓存：缓存命中会拿到过期地址，播放器直接黑屏
         let noStore = path.hasSuffix(".html") || path == "/"
+            || path.hasPrefix("/hls") || path.hasPrefix("/seg")
         let extra = ["Cache-Control": noStore ? "no-store" : "public, max-age=2592000",
                      "Access-Control-Allow-Origin": "*"]
         respond(code: 200, mime: mime, body: data, extra: extra, conn)
