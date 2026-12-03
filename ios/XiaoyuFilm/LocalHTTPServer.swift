@@ -1,0 +1,391 @@
+import Foundation
+import Network
+
+/// App 内的极简 HTTP 服务（只监听 127.0.0.1，端口随机）
+///
+/// 作用与安卓版的 serve.py 相同：
+///   · 提供打包在 App 里的站点文件（index/*.html、ui.js、ui.css、sources.json …）
+///   · /proxy?url=  用 URLSession 替页面去请求资源站，绕开 CORS
+///   · /hls?url=    302 跳到源地址，让系统播放器直连，不经过 App 转发分片
+///   · /__alive     告诉页面「可以走代理模式」
+///   · /api/*       进度、历史等最小实现
+///
+/// 页面加载 http://127.0.0.1:port/index/tuijian.html，
+/// 所有相对请求天然同源，fetch 的 status/ok 都正常，代码与网页版一致。
+final class LocalHTTPServer {
+
+    private(set) var port: UInt16 = 0
+    private(set) var running = false
+
+    private let queue = DispatchQueue(label: "xiaoyu.http", attributes: .concurrent)
+    private var listener: NWListener?
+    private let ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 12_0 like Mac OS X) "
+        + "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/12.0 Mobile/15E148 Safari/604.1"
+
+    private lazy var session: URLSession = {
+        let c = URLSessionConfiguration.default
+        c.timeoutIntervalForRequest = 22
+        c.timeoutIntervalForResource = 40
+        c.requestCachePolicy = .reloadIgnoringLocalCacheData
+        c.httpMaximumConnectionsPerHost = 8
+        return URLSession(configuration: c)
+    }()
+
+    private var siteRoot: String? {
+        Bundle.main.path(forResource: "site", ofType: nil)
+    }
+
+    // MARK: - 启动
+
+    /// 同步等到监听就绪，返回是否成功
+    @discardableResult
+    func start() -> Bool {
+        let params = NWParameters.tcp
+        params.allowLocalEndpointReuse = true
+        params.acceptLocalOnly = true
+
+        do {
+            let l = try NWListener(using: params, on: .any)
+            self.listener = l
+        } catch {
+            return false
+        }
+
+        let ready = DispatchSemaphore(value: 0)
+
+        listener?.stateUpdateHandler = { [weak self] state in
+            guard let self = self else { return }
+            switch state {
+            case .ready:
+                self.port = self.listener?.port?.rawValue ?? 0
+                self.running = true
+                ready.signal()
+            case .failed, .cancelled:
+                self.running = false
+                ready.signal()
+            default:
+                break
+            }
+        }
+        listener?.newConnectionHandler = { [weak self] conn in
+            self?.accept(conn)
+        }
+        listener?.start(queue: queue)
+
+        _ = ready.wait(timeout: .now() + 4)
+        return port != 0
+    }
+
+    var isAlive: Bool { running && port != 0 }
+
+    func stop() {
+        running = false
+        listener?.cancel()
+        listener = nil
+    }
+
+    // MARK: - 连接处理
+
+    private func accept(_ conn: NWConnection) {
+        conn.stateUpdateHandler = { [weak self] state in
+            switch state {
+            case .ready:
+                self?.receive(conn, buffer: Data())
+            case .failed, .cancelled:
+                conn.cancel()
+            default:
+                break
+            }
+        }
+        conn.start(queue: queue)
+    }
+
+    private func receive(_ conn: NWConnection, buffer: Data) {
+        conn.receive(minimumIncompleteLength: 1, maximumLength: 128 * 1024) { [weak self] data, _, isComplete, error in
+            guard let self = self else { return }
+            var buf = buffer
+            if let d = data { buf.append(d) }
+
+            if let req = self.parse(buf) {
+                self.route(req, conn)
+                return
+            }
+            if error != nil || isComplete || buf.count > 4 * 1024 * 1024 {
+                conn.cancel()
+                return
+            }
+            self.receive(conn, buffer: buf)
+        }
+    }
+
+    // MARK: - 解析请求
+
+    private struct Request {
+        var method: String
+        var path: String          // 不含 query
+        var query: String
+        var headers: [String: String]
+        var body: Data
+    }
+
+    private func parse(_ data: Data) -> Request? {
+        guard let sep = rangeOfHeaderEnd(data) else { return nil }
+        let headData = data.subdata(in: 0..<sep.lowerBound)
+        guard let head = String(data: headData, encoding: .utf8) else { return nil }
+
+        var lines = head.components(separatedBy: "\r\n")
+        guard !lines.isEmpty else { return nil }
+        let first = lines.removeFirst().components(separatedBy: " ")
+        guard first.count >= 2 else { return nil }
+        let method = first[0]
+        let target = first[1]
+
+        var path = target
+        var query = ""
+        if let q = target.firstIndex(of: "?") {
+            path = String(target[target.startIndex..<q])
+            query = String(target[target.index(after: q)...])
+        }
+
+        var headers: [String: String] = [:]
+        for line in lines {
+            guard let c = line.firstIndex(of: ":") else { continue }
+            let k = String(line[line.startIndex..<c]).lowercased()
+            let v = String(line[line.index(after: c)...]).trimmingCharacters(in: .whitespaces)
+            headers[k] = v
+        }
+
+        let bodyStart = sep.upperBound
+        var body = data.count > bodyStart ? data.subdata(in: bodyStart..<data.count) : Data()
+        if let lenStr = headers["content-length"], let len = Int(lenStr) {
+            if body.count < len { return nil }     // 还没收全，继续等
+            body = body.subdata(in: 0..<len)
+        }
+        return Request(method: method, path: path, query: query, headers: headers, body: body)
+    }
+
+    private func rangeOfHeaderEnd(_ data: Data) -> Range<Data.Index>? {
+        let pattern: [UInt8] = [13, 10, 13, 10]
+        let bytes = [UInt8](data)
+        if bytes.count < 4 { return nil }
+        var i = 0
+        while i + 3 < bytes.count {
+            if bytes[i] == pattern[0], bytes[i+1] == pattern[1],
+               bytes[i+2] == pattern[2], bytes[i+3] == pattern[3] {
+                return i..<(i + 4)
+            }
+            i += 1
+        }
+        return nil
+    }
+
+    // MARK: - 路由
+
+    private func route(_ req: Request, _ conn: NWConnection) {
+        let path = req.path
+
+        if path == "/__alive" {
+            sendJSON(["ok": true, "proxy": true, "dlna": false, "user": NSNull()], conn)
+            return
+        }
+        if path == "/proxy" {
+            handleProxy(req, conn)
+            return
+        }
+        if path == "/hls" {
+            if let target = queryValue(req.query, "url"), !target.isEmpty {
+                redirect(target, conn)
+            } else {
+                sendJSON(["ok": false, "error": "missing url"], conn)
+            }
+            return
+        }
+        if path.hasPrefix("/api/") {
+            handleAPI(req, conn)
+            return
+        }
+        serveStatic(path, conn)
+    }
+
+    // MARK: - 静态文件
+
+    private func serveStatic(_ path: String, _ conn: NWConnection) {
+        guard let root = siteRoot else {
+            sendText("app bundle missing site/", 500, conn)
+            return
+        }
+        var rel = path
+        if rel.isEmpty || rel == "/" { rel = "/index/tuijian.html" }
+
+        var full = root + rel
+        if !FileManager.default.fileExists(atPath: full) {
+            if rel.hasSuffix(".html") {
+                // 历史/我的/登录这些页 iOS 版没有，回推荐页，避免白屏
+                full = root + "/index/tuijian.html"
+            } else {
+                sendText("404", 404, conn)
+                return
+            }
+        }
+        guard let data = FileManager.default.contents(atPath: full) else {
+            sendText("404", 404, conn)
+            return
+        }
+        send(data: data, mime: mimeType(full), path: rel, conn)
+    }
+
+    private func mimeType(_ path: String) -> String {
+        let ext = (path as NSString).pathExtension.lowercased()
+        switch ext {
+        case "html", "htm": return "text/html; charset=utf-8"
+        case "js", "mjs":   return "application/javascript; charset=utf-8"
+        case "css":         return "text/css; charset=utf-8"
+        case "json":        return "application/json; charset=utf-8"
+        case "png":         return "image/png"
+        case "jpg", "jpeg": return "image/jpeg"
+        case "webp":        return "image/webp"
+        case "svg":         return "image/svg+xml"
+        case "ico":         return "image/x-icon"
+        case "m3u8":        return "application/vnd.apple.mpegurl"
+        case "ts":          return "video/mp2t"
+        case "vtt":         return "text/vtt"
+        case "woff2":       return "font/woff2"
+        default:            return "application/octet-stream"
+        }
+    }
+
+    // MARK: - 代理
+
+    private func handleProxy(_ req: Request, _ conn: NWConnection) {
+        guard let raw = queryValue(req.query, "url"),
+              let decoded = raw.removingPercentEncoding,
+              let target = URL(string: decoded) else {
+            sendJSON(["ok": false, "error": "bad url"], conn)
+            return
+        }
+        fetch(target, conn, allowDowngrade: true)
+    }
+
+    private func fetch(_ url: URL, _ conn: NWConnection, allowDowngrade: Bool) {
+        var r = URLRequest(url: url)
+        r.timeoutInterval = 22
+        r.setValue(ua, forHTTPHeaderField: "User-Agent")
+        r.setValue("https://\(url.host ?? "")/", forHTTPHeaderField: "Referer")
+        r.setValue("application/json,text/plain,*/*", forHTTPHeaderField: "Accept")
+
+        session.dataTask(with: r) { [weak self] data, resp, err in
+            guard let self = self else { return }
+
+            if err != nil, allowDowngrade, url.scheme == "https",
+               var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+                comps.scheme = "http"
+                if let h = comps.url {
+                    self.fetch(h, conn, allowDowngrade: false)
+                    return
+                }
+            }
+            if let err = err {
+                self.sendJSON(["ok": false, "error": err.localizedDescription], conn)
+                return
+            }
+            guard let data = data else {
+                self.sendJSON(["ok": false, "error": "empty"], conn)
+                return
+            }
+            var mime = "application/json; charset=utf-8"
+            if let h = (resp as? HTTPURLResponse)?.allHeaderFields as? [String: Any],
+               let ct = h["Content-Type"] as? String, !ct.isEmpty {
+                mime = ct
+            }
+            self.send(data: data, mime: mime, path: "/proxy", conn)
+        }.resume()
+    }
+
+    // MARK: - 本地接口
+
+    private func handleAPI(_ req: Request, _ conn: NWConnection) {
+        switch req.path {
+        case "/api/me":
+            sendJSON(["ok": true, "user": NSNull()], conn)
+        case "/api/progress":
+            if req.method == "POST" {
+                sendJSON(["ok": true], conn)
+            } else {
+                sendJSON(["ok": true, "p": NSNull()], conn)
+            }
+        case "/api/favs":
+            sendJSON(["ok": true, "favs": []], conn)
+        case "/api/history":
+            sendJSON(["ok": true, "days": []], conn)
+        case "/api/can-qita":
+            sendJSON(["ok": true, "allow": false], conn)
+        case "/api/cats":
+            sendJSON(["ok": true, "cats": []], conn)
+        case "/api/login":
+            sendJSON(["ok": true, "user": ["name": "ios"]], conn)
+        default:
+            sendJSON(["ok": true], conn)
+        }
+    }
+
+    // MARK: - 响应
+
+    private func queryValue(_ query: String, _ name: String) -> String? {
+        for pair in query.components(separatedBy: "&") {
+            let kv = pair.components(separatedBy: "=")
+            if kv.count >= 2, kv[0] == name {
+                return kv[1]
+            }
+        }
+        return nil
+    }
+
+    private func sendJSON(_ obj: [String: Any], _ conn: NWConnection) {
+        let data = (try? JSONSerialization.data(withJSONObject: obj, options: [])) ?? Data("{}".utf8)
+        send(data: data, mime: "application/json; charset=utf-8", path: "/api", conn)
+    }
+
+    private func sendText(_ text: String, _ code: Int, _ conn: NWConnection) {
+        respond(code: code, mime: "text/plain; charset=utf-8",
+                body: Data(text.utf8), extra: [:], conn)
+    }
+
+    private func redirect(_ location: String, _ conn: NWConnection) {
+        respond(code: 302, mime: "text/plain; charset=utf-8",
+                body: Data(), extra: ["Location": location], conn)
+    }
+
+    private func send(data: Data, mime: String, path: String, _ conn: NWConnection) {
+        let noStore = path.hasSuffix(".html") || path == "/"
+        let extra = ["Cache-Control": noStore ? "no-store" : "public, max-age=2592000",
+                     "Access-Control-Allow-Origin": "*"]
+        respond(code: 200, mime: mime, body: data, extra: extra, conn)
+    }
+
+    private func respond(code: Int, mime: String, body: Data,
+                         extra: [String: String], _ conn: NWConnection) {
+        var head = "HTTP/1.1 \(code) \(reason(code))\r\n"
+        head += "Content-Type: \(mime)\r\n"
+        head += "Content-Length: \(body.count)\r\n"
+        head += "Connection: close\r\n"
+        for (k, v) in extra { head += "\(k): \(v)\r\n" }
+        head += "\r\n"
+
+        var out = Data(head.utf8)
+        out.append(body)
+
+        conn.send(content: out, completion: .contentProcessed { _ in
+            conn.cancel()
+        })
+    }
+
+    private func reason(_ code: Int) -> String {
+        switch code {
+        case 200: return "OK"
+        case 302: return "Found"
+        case 404: return "Not Found"
+        case 500: return "Internal Server Error"
+        default:  return "OK"
+        }
+    }
+}
