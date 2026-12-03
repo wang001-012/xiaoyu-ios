@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="小宇的影片大全">
+<title>纪录片 · 小宇的影片大全</title>
+<base href="/index/">
+<link rel="stylesheet" href="ui.css?v21">
+</head>
+<body>
+
+
+<aside class="sidenav">
+  <a class="snBack" id="snBack" title="返回上一级">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+         stroke-linecap="round" stroke-linejoin="round"><path d="M15 5L8 12l7 7"></path></svg>返回
+  </a>
+  <a class="snLogo" href="tuijian.html"><i></i>小宇影视</a>
+  <a class="snItem" href="tuijian.html">推荐</a>
+  <a class="snItem on" href="pianku.html">片库</a>
+  <a class="snItem" href="sousuo.html">搜索</a>
+  <a class="snItem" href="../yonghu.html">我的</a>
+  <div class="snSep"></div>
+  <div class="snTitle">分类</div>
+  <a class="snItem" href="pianku/dianying.html">电影</a>
+  <a class="snItem" href="pianku/dianshiju.html">电视剧</a>
+  <a class="snItem" href="pianku/zongyi.html">综艺</a>
+  <a class="snItem" href="pianku/dongman.html">动漫</a>
+  <a class="snItem" href="pianku/jilupian.html">纪录片</a>
+  <a class="snItem" href="pianku/duanju.html">短剧</a>
+  <a class="snItem" href="pianku/qita.html">其他</a>
+</aside>
+
+<div class="app">
+<div class="bar">
+  <div class="topbar">
+    <div class="title">小宇的影片大全</div>
+    <div class="acts">
+      <button class="sbtn" id="sbtn" aria-label="搜索">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="M16.5 16.5L21 21"></path>
+        </svg>
+      </button>
+      <button class="sbtn dlbtn" id="dlbtn" aria-label="下载 App">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3v11"></path>
+          <path d="M7.5 10L12 14.5 16.5 10"></path>
+          <path d="M4 17.5v2A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5v-2"></path>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="seg" id="seg">
+    <a id="segrec" href="tuijian.html">推荐</a>
+    <a id="seglib" class="on" href="pianku.html">片库</a>
+  </div>
+  <div class="tabs" id="groups"></div>
+  <div class="chips subs" id="subs"></div>
+  <div class="chips" id="chips"></div>
+  <div class="searchwrap" id="searchwrap">
+    <button class="srchback" id="srchback" aria-label="返回首页">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" stroke-linejoin="round">
+        <path d="M15 5L8 12l7 7"></path>
+      </svg>
+    </button>
+    <input id="kw" type="search" placeholder="片名 / 演员 / 关键词" autocomplete="off"
+           autocorrect="off" autocapitalize="off" enterkeyhint="search">
+    <button id="gobtn">搜索</button>
+  </div>
+</div>
+
+<div id="rec"></div>
+<div class="grid" id="grid" style="display:none"></div>
+<button class="more" id="more" style="display:none">加载更多</button>
+<div class="reslist" id="reslist"></div>
+<div class="ph" id="ph">正在聚合源站…</div>
+
+</div>
+
+<button class="gear" id="gear" aria-label="设置">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+       stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="3.2"></circle>
+    <path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"></path>
+  </svg>
+</button>
+
+<div class="sheet set" id="setSheet">
+  <div class="sheetbox setbox">
+    <div class="sheethd">
+      <b>显示设置</b>
+      <button id="setClose">关闭</button>
+    </div>
+
+    <div class="setlabel">播放设备</div>
+    <div class="setseg" id="setDev">
+      <button data-dev="phone">手机端</button>
+      <button data-dev="pad">iPad 端</button>
+      <button data-dev="pc">电脑桌面端</button>
+    </div>
+
+    <div id="setResWrap">
+      <div class="setlabel">分辨率</div>
+      <div class="setseg" id="setRes">
+        <button data-res="1080">1080P</button>
+        <button data-res="2k">2K</button>
+        <button data-res="4k">4K</button>
+      </div>
+    </div>
+
+    <div class="settip" id="setTip"></div>
+  </div>
+</div>
+
+<nav class="tabbar">
+  <a class="tabitem " href="tuijian.html">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+         stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.5l2.6 5.6 6.1.7-4.5 4.1 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.8l6.1-.7z"></path>
+    </svg>
+    推荐
+  </a>
+  <a class="tabitem on" href="pianku.html">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+         stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.2" y="4.5" width="7" height="15" rx="1.4"></rect>
+      <rect x="13.8" y="4.5" width="7" height="15" rx="1.4"></rect>
+    </svg>
+    片库
+  </a>
+  <a class="tabitem" href="../lishi.html">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+         stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.5"></circle>
+      <path d="M12 7.2V12l3.2 2"></path>
+    </svg>
+    历史
+  </a>
+  <a class="tabitem" href="../yonghu.html">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+         stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="8.5" r="3.6"></circle>
+      <path d="M4.5 20c1.2-3.6 4.1-5.4 7.5-5.4S18.3 16.4 19.5 20"></path>
+    </svg>
+    我的
+  </a>
+</nav>
+
+<div class="player" id="player">
+  <div class="phead">
+    <button id="close">‹</button>
+    <span id="ptitle"></span>
+    <button class="castbtn" id="castbtn" aria-label="投屏">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+           stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 17.5a4.5 4.5 0 0 1 4.5 4.5"></path>
+        <path d="M2 13a9 9 0 0 1 9 9"></path>
+        <path d="M2 21h.01"></path>
+        <path d="M7 6h13a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-3"></path>
+      </svg>
+    </button>
+  </div>
+  <video id="video" controls playsinline webkit-playsinline x5-playsinline
+         x-webkit-airplay="allow" airplay="allow" disablepictureinpicture></video>
+  <div class="perr" id="perr"></div>
+  <div class="eps">
+    <div class="pinfo" id="pinfo" style="display:none"></div>
+    <div class="pbar" id="pbar">
+      <div class="pbar-cell">
+        <span class="pbar-k">播放线路</span>
+        <div class="pbar-v" id="pbLine">—</div>
+        <div class="pbar-opts" id="pbLineOpts"></div>
+      </div>
+      <div class="pbar-cell">
+        <span class="pbar-k">播放节点</span>
+        <div class="pbar-v" id="pbNode">—</div>
+        <div class="pbar-sub" id="pbPing"></div>
+        <div class="pbar-opts" id="pbNodeOpts"></div>
+      </div>
+      <div class="pbar-cell">
+        <span class="pbar-k">分辨率</span>
+        <div class="pbar-v" id="pbRes">检测中…</div>
+        <div class="pbar-opts" id="pbResOpts"></div>
+      </div>
+    </div>
+    <b id="linehd" style="display:none">线路</b>
+    <div class="linebox" id="linebox"></div>
+    <b>选集</b>
+    <div class="epgrid" id="epgrid"></div>
+  </div>
+</div>
+
+<div class="sheet" id="castsheet">
+  <div class="sheetbox">
+    <div class="sheethd">
+      <b>投屏到</b>
+      <button id="castclose">关闭</button>
+    </div>
+    <div class="castlist" id="castlist"></div>
+    <div class="casttip" id="casttip"></div>
+  </div>
+</div>
+
+
+<script>window.__PRESET={cat:"纪录片"};</script>
+<script src="ui.js?v25"></script>
+<script src="pbar.js?v20"></script>
+<script>boot('lib');</script>
+</body>
+</html>
