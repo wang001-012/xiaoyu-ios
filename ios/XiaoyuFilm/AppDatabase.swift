@@ -81,6 +81,10 @@ final class AppDatabase {
             ts INTEGER NOT NULL,
             PRIMARY KEY(uid, vkey)
         );
+        CREATE TABLE IF NOT EXISTS kv(
+            k TEXT PRIMARY KEY,
+            v TEXT DEFAULT ''
+        );
         """
         exec(sql, [])
     }
@@ -178,6 +182,20 @@ final class AppDatabase {
             }
         }
         return out.map { String(format: "%02x", $0) }.joined()
+    }
+
+    // MARK: - 键值（记住最近登录的账号）
+
+    func setKV(_ k: String, _ v: String) {
+        exec("""
+             INSERT INTO kv(k,v) VALUES(?,?)
+             ON CONFLICT(k) DO UPDATE SET v=excluded.v
+             """, [k, v])
+    }
+
+    func getKV(_ k: String) -> String? {
+        let r = rows("SELECT v FROM kv WHERE k=?", [k])
+        return r.first?["v"] as? String
     }
 
     // MARK: - 用户
