@@ -1,0 +1,217 @@
+小宇影视 · 有证书怎么打成 IPA
+================================================================
+
+有证书之后，iPhone 上就是一个真正的 App：不用 a-Shell、不用电脑常开、
+不用每次跑脚本。点桌面图标直接进，影片数据打包在 App 里，
+连上局域网时自动更新内容。
+
+下面按「你有什么」分三条路，选一条照做即可。
+
+
+────────────────────────────────────────────
+一、先确认你手上是哪一种证书
+────────────────────────────────────────────
+
+打开 p12 所在的文件夹，你手里通常有两样东西：
+
+  1) 一个 .p12 证书文件 + 一个密码
+  2) 一个 .mobileprovision 描述文件
+
+看描述文件的类型，决定用哪种导出方式：
+
+  ┌ 类型                  ┌ 能装到哪些设备        ┌ 导出方式
+  │ Development（开发）    │ 只限注册过的 UDID     │ development
+  │ Ad Hoc（分发）         │ 只限注册过的 UDID     │ ad-hoc
+  │ Enterprise（企业）     │ 任意 iPhone，不限量   │ enterprise
+  │ App Store（商店）      │ 只能上架商店          │ 不能用这条链路
+  └───────────────────────┴───────────────────────┴────────────
+
+判断方法：把 .mobileprovision 拖到文本编辑器里搜索关键字，
+或者直接 `security cms -D -i xxx.mobileprovision` 看 ProvisionsAllDevices：
+  · ProvisionsAllDevices = true  → 企业证书
+  · 里面有一串 UDID 列表         → Ad Hoc 或 Development
+
+★ 如果是 Ad Hoc / Development：先确认要装的这台 iPhone 的 UDID
+  已经加进这个描述文件，否则装了会报「无法安装」。
+  查 UDID：手机连电脑，爱思助手首页 / iTunes 点序列号那一行。
+
+
+────────────────────────────────────────────
+二、有 Mac：三条命令出 IPA
+────────────────────────────────────────────
+
+1) 装好证书（一次性）
+   双击 .p12，输入密码，装到「登录」钥匙串。
+   然后确认能看到证书：
+       security find-identity -v -p codesigning
+   应该列出一行 "Apple Distribution: xxx (TEAMID)" 或
+   "iPhone Distribution: xxx (TEAMID)"。
+
+2) 把描述文件放到位
+       mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+       cp 你的.mobileprovision ~/Library/MobileDevice/Provisioning\ Profiles/
+
+3) 改工程里的两个值（很重要，写错必报签名失败）
+   打开 ios/ExportOptions-adhoc.plist（或对应那个），改两处：
+       <key>com.xiaoyu.filmplayer</key>     ← 改成你描述文件里的 Bundle ID
+       <string>小宇影视 AdHoc</string>       ← 改成描述文件的 Name
+
+   如果还要改 App 的 Bundle ID，改 ios/XiaoyuFilm.xcodeproj/project.pbxproj
+   里两处 PRODUCT_BUNDLE_IDENTIFIER，或直接在命令里传：
+       BUNDLE_ID=com.你的.标识 ./build_ipa.sh ...
+
+4) 出包
+       cd ios
+       chmod +x build_ipa.sh
+       ./build_ipa.sh <TEAM_ID> "<描述文件名>" ad-hoc
+
+   TEAM_ID 是 10 位，形如 A1B2C3D4E5，在 Apple 开发者后台 Membership 页面，
+   或 Xcode → Settings → Accounts 里能看到。
+
+   产物：ios/build/ipa/XiaoyuFilm.ipa
+   脚本会把最新的「小宇影视离线版.html」自动放进 App 再编译，
+   所以每次更新影片内容，重新跑一次脚本就行。
+
+5) 装到手机，任选一种
+   · Apple Configurator（Mac 应用商店免费）：拖 IPA 到设备上
+   · 爱思助手（Windows/Mac）：工具箱 → IPA 签名/安装
+   · Sideloadly（Windows/Mac）：拖 IPA + p12，点 Start
+   · OTA 远程装：见第四节
+
+
+────────────────────────────────────────────
+三、没有 Mac：用 GitHub 的 macOS 机器编译（免费额度够用）
+────────────────────────────────────────────
+
+1) 新建一个私有仓库，把整个 FilmPlayer 目录推上去
+   （至少要有 ios/ 和 小宇影视离线版.html）
+
+2) 把 ios/github-workflow-ios.yml 放到仓库的 .github/workflows/ios.yml
+
+3) 生成 base64（在你现在这台 Windows 上就能做）
+
+   PowerShell：
+       [Convert]::ToBase64String([IO.File]::ReadAllBytes("cert.p12")) > p12.txt
+       [Convert]::ToBase64String([IO.File]::ReadAllBytes("profile.mobileprovision")) > profile.txt
+
+   Mac/Linux：
+       base64 -i cert.p12 | tr -d '\n' > p12.txt
+       base64 -i profile.mobileprovision | tr -d '\n' > profile.txt
+
+4) 仓库 Settings → Secrets and variables → Actions，加 6 个 Secret：
+
+       P12_BASE64       p12.txt 的全部内容（一行，不要换行）
+       P12_PASSWORD     p12 的密码
+       PROFILE_BASE64   profile.txt 的全部内容
+       TEAM_ID          10 位 Team ID
+       PROFILE_NAME     描述文件的 Name（和 plist 里写的要一致）
+       BUNDLE_ID        com.xiaoyu.filmplayer（改成你自己的）
+
+5) 仓库 Actions 页 → Build iOS IPA → Run workflow
+   几分钟后在该次运行的 Artifacts 里下载 xiaoyu-ipa，解压就是 IPA。
+
+
+────────────────────────────────────────────
+四、OTA 安装（不连电脑，Safari 点一下装）
+────────────────────────────────────────────
+
+iOS 要求 IPA 和清单都在 https 上，随便找个静态托管（对象存储 / OSS / 图床都行）。
+
+1) 上传两个文件到同一个目录：
+       xiaoyu.ipa
+       （目录里先不用放 manifest，脚本会生成）
+
+2) 生成安装清单和安装页（本机就能跑）：
+       cd ios
+       python make_manifest.py --ipa-url https://你的域名/ios/xiaoyu.ipa \
+           --icon ..\deploy\site\icon-512.png
+
+   产物：manifest.plist、install.html
+
+3) 把 manifest.plist 和 install.html 也传到同一个目录
+
+4) iPhone 用 Safari 打开：
+       https://你的域名/ios/install.html
+   点「安装到这台 iPhone」→ 允许 → 回桌面等图标变实
+
+   企业证书装的 App，第一次打开会提示「未受信任的企业级开发者」：
+   设置 → 通用 → 描述文件与设备管理 → 点证书 → 信任。
+
+
+────────────────────────────────────────────
+五、只有别人给的 p12（第三方签名服务）
+────────────────────────────────────────────
+
+这类通常没有描述文件，只有 p12 + 密码，用重签工具直接套在你的 IPA 上：
+
+1) 先按第二或第三节产出一个未签名/已过期的 IPA
+2) Sideloadly（Windows/Mac 都有，免费）：
+   · IPA 拖进第一个框
+   · Apple ID 或 p12 那栏选「使用证书」，导入 p12 + 密码
+   · Start，按提示输入密码
+3) 装完若提示不受信任：设置 → 通用 → 描述文件与设备管理 → 信任
+
+有效期：个人开发者证书 1 年；第三方共享证书常见 7 天～1 年，
+到期重签一次即可，App 里的数据（本地缓存）不会丢。
+
+
+────────────────────────────────────────────
+六、装好之后是什么样
+────────────────────────────────────────────
+
+· 桌面点图标直接进，全屏无地址栏，没有 a-Shell、不用电脑
+· 影片数据打包在 App 内（当前快照 480+ 部），视频直连 CDN 播放
+· 连上同一个 WiFi 且有一台机器在跑服务时，App 会自动去拉最新片单：
+    电脑 exe / 安卓 APK / 手机 iSH 都算，端口默认 5050
+  服务端接口是 /api/offline-bundle，10 分钟缓存，不占带宽
+· 想手动指定地址：页面里点「设置地址」，输入 http://192.168.1.5:5050
+  （App 会记住，之后每次启动自动带上）
+· 更新片单不用重装 App：保持服务在线，打开 App 自动更新；
+  要更新 App 本身（改界面/改逻辑）才需要重新出 IPA
+
+
+────────────────────────────────────────────
+七、报错对照表
+────────────────────────────────────────────
+
+「Provisioning profile doesn't match the bundle identifier」
+  plist 里的 Bundle ID 和描述文件不一致。改 ExportOptions-*.plist 的 key。
+
+「No signing certificate "iOS Distribution" found」
+  p12 没装进钥匙串，或装的是 Development 证书但用了 ad-hoc 导出。
+  改用 development 方式，或换对应的证书。
+
+「This app cannot be installed because its integrity could not be verified」
+  IPA 签名不完整，或设备 UDID 不在描述文件里。
+
+「Unable to install "XiaoyuFilm"」
+  · Ad Hoc 证书 + 未注册的设备 → 把 UDID 加进描述文件并重新下载
+  · 描述文件过期 → 重新生成
+
+「Untrusted Enterprise Developer」
+  企业证书正常提示，去设置里信任即可。
+
+「App 白屏」
+  说明 offline.html 没打进去。检查 ios/XiaoyuFilm/offline.html 是否存在，
+  重新跑 build_ipa.sh（脚本会自动从根目录复制）。
+
+「视频点了没反应」
+  App 是 file:// 加载的，需要允许跨源。工程里已经打开
+  allowFileAccessFromFileURLs / allowUniversalAccessFromFileURLs
+  和 ATS 全放行，如果自己改过 Info.plist 要保留这几项。
+
+
+────────────────────────────────────────────
+八、文件清单（ios 目录）
+────────────────────────────────────────────
+
+  XiaoyuFilm.xcodeproj/        工程（可直接用 Xcode 打开）
+  XiaoyuFilm/AppDelegate.swift     入口
+  XiaoyuFilm/ViewController.swift  用 WKWebView 加载内置页面，含原生输入框桥接
+  XiaoyuFilm/Info.plist            ATS 放行、局域网权限说明
+  XiaoyuFilm/LaunchScreen.storyboard  启动图
+  XiaoyuFilm/offline.html          会被 build_ipa.sh 自动替换成最新的离线版
+  build_ipa.sh                 一键归档 + 导出 IPA
+  ExportOptions-*.plist        三种导出方式的配置（要改 Bundle ID / 描述文件名）
+  make_manifest.py             生成 OTA 安装清单与安装页
+  github-workflow-ios.yml      没有 Mac 时用云端构建
