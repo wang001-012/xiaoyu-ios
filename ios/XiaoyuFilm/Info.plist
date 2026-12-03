@@ -47,6 +47,10 @@
 	<string>UIStatusBarStyleLightContent</string>
 	<key>UIRequiresFullScreen</key>
 	<false/>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
