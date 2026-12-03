@@ -9,7 +9,7 @@
 /* Begin PBXBuildFile section */
 		AA00000000000000000000B1 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000A5 /* AppDelegate.swift */; };
 		AA00000000000000000000B2 /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000A6 /* ViewController.swift */; };
-		AA00000000000000000000F2 /* SiteSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000F1 /* SiteSchemeHandler.swift */; };
+		AA00000000000000000000F2 /* LocalHTTPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000F1 /* LocalHTTPServer.swift */; };
 		AA00000000000000000000F4 /* site in Resources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000F3 /* site */; };
 		AA00000000000000000000B4 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000A9 /* LaunchScreen.storyboard */; };
 /* End PBXBuildFile section */
@@ -17,7 +17,7 @@
 /* Begin PBXFileReference section */
 		AA00000000000000000000A5 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		AA00000000000000000000A6 /* ViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewController.swift; sourceTree = "<group>"; };
-		AA00000000000000000000F1 /* SiteSchemeHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteSchemeHandler.swift; sourceTree = "<group>"; };
+		AA00000000000000000000F1 /* LocalHTTPServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalHTTPServer.swift; sourceTree = "<group>"; };
 		AA00000000000000000000F3 /* site */ = {isa = PBXFileReference; lastKnownFileType = folder; path = site; sourceTree = "<group>"; };
 		AA00000000000000000000A8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AA00000000000000000000A9 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
@@ -48,7 +48,7 @@
 			children = (
 				AA00000000000000000000A5 /* AppDelegate.swift */,
 				AA00000000000000000000A6 /* ViewController.swift */,
-				AA00000000000000000000F1 /* SiteSchemeHandler.swift */,
+				AA00000000000000000000F1 /* LocalHTTPServer.swift */,
 				AA00000000000000000000F3 /* site */,
 				AA00000000000000000000A9 /* LaunchScreen.storyboard */,
 				AA00000000000000000000A8 /* Info.plist */,
@@ -137,7 +137,7 @@
 			files = (
 				AA00000000000000000000B1 /* AppDelegate.swift in Sources */,
 				AA00000000000000000000B2 /* ViewController.swift in Sources */,
-				AA00000000000000000000F2 /* SiteSchemeHandler.swift in Sources */,
+				AA00000000000000000000F2 /* LocalHTTPServer.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
