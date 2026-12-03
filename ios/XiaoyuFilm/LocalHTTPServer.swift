@@ -257,6 +257,10 @@ final class LocalHTTPServer {
             handleSeg(req, conn)
             return
         }
+        if path == "/speed" {
+            handleSpeed(req, conn)
+            return
+        }
         if path.hasPrefix("/api/") {
             handleAPI(req, conn)
             return
@@ -355,23 +359,21 @@ final class LocalHTTPServer {
     // 所有对外请求都由这里带上 UA + Referer，播放器只跟 127.0.0.1 打交道。
 
     private func targetURL(_ req: Request) -> URL? {
-        guard let raw = queryValue(req.query, "url"),
-              let decoded = raw.removingPercentEncoding else { return nil }
+        // /hls 用 url=，/seg 与 /speed 用 u=，两个都认
+        let raw = queryValue(req.query, "url") ?? queryValue(req.query, "u")
+        guard let raw = raw, let decoded = raw.removingPercentEncoding else { return nil }
         return URL(string: decoded)
     }
 
     private func referer(_ url: URL) -> String {
-        var s = "\(url.scheme ?? "https")://\(url.host ?? "")/"
-        // 虎牙系 CDN 认自己站点的来源，同域根比空 Referer 更容易放行
-        if let h = url.host?.lowercased(), h.contains("huyall") || h.contains("huya") {
-            s = "https://www.huya.com/"
-        }
-        return s
+        // 与服务端一致：http 的同域根。之前用 https 又对虎牙特判成 www.huya.com，
+        // 反而被 CDN 当成跨站来源拒掉。
+        return "http://\(url.host ?? "")/"
     }
 
-    /// attempt 0：带同域 Referer；1：去掉 Referer；2：https 降级 http
-    /// 采集站 CDN 的校验五花八门，三种都试一遍比只试一种活得久。
-    private func load(_ url: URL, attempt: Int, timeout: TimeInterval,
+    /// 同一地址先重试 3 次（CDN 偶发 reset / 握手超时，直接 502 会让播放器卡死），
+    /// 仍失败再换头组合：带 Referer → 去 Referer → https 降级 http。
+    private func load(_ url: URL, attempt: Int = 0, retry: Int = 0, timeout: TimeInterval,
                       done: @escaping (Data?, HTTPURLResponse?, Error?) -> Void) {
         var r = URLRequest(url: url)
         r.timeoutInterval = timeout
@@ -385,16 +387,24 @@ final class LocalHTTPServer {
             let http = resp as? HTTPURLResponse
             let bad = (http?.statusCode ?? 200) >= 400
 
-            if attempt < 2, err != nil || bad {
+            if err != nil || bad {
+                if retry < 2 {
+                    let delay = 0.2 * pow(3.0, Double(retry))
+                    DispatchQueue.global().asyncAfter(deadline: .now() + delay) {
+                        self.load(url, attempt: attempt, retry: retry + 1,
+                                  timeout: timeout, done: done)
+                    }
+                    return
+                }
                 if attempt == 0 {
-                    self.load(url, attempt: 1, timeout: timeout, done: done)
+                    self.load(url, attempt: 1, retry: 0, timeout: timeout, done: done)
                     return
                 }
                 if attempt == 1, url.scheme == "https",
                    var c = URLComponents(url: url, resolvingAgainstBaseURL: false) {
                     c.scheme = "http"
                     if let h = c.url {
-                        self.load(h, attempt: 2, timeout: timeout, done: done)
+                        self.load(h, attempt: 2, retry: 0, timeout: timeout, done: done)
                         return
                     }
                 }
@@ -412,7 +422,7 @@ final class LocalHTTPServer {
         return "/seg?url=" + enc
     }
 
-    private func rewrite(_ text: String, base: URL) -> String {
+    private func rewrite(_ text: String, base: URL, segs: inout [URL]) -> String {
         var out: [String] = []
         for raw in text.components(separatedBy: "\n") {
             let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -434,6 +444,7 @@ final class LocalHTTPServer {
             }
 
             if let abs = URL(string: line, relativeTo: base)?.absoluteURL {
+                if !abs.absoluteString.lowercased().contains(".m3u8") { segs.append(abs) }
                 out.append(proxyPath(abs))
             } else {
                 out.append(line)
@@ -469,9 +480,11 @@ final class LocalHTTPServer {
             let text = String(data: data, encoding: .utf8) ?? ""
 
             if text.contains("#EXTM3U") {
-                let out = self.rewrite(text, base: finalURL)
+                var segs: [URL] = []
+                let out = self.rewrite(text, base: finalURL, segs: &segs)
                 self.send(data: Data(out.utf8),
                           mime: "application/vnd.apple.mpegurl", path: "/hls.m3u8", conn)
+                self.prefetch(segs)
                 return
             }
 
@@ -483,9 +496,11 @@ final class LocalHTTPServer {
                         self.sendText("no playlist", 502, conn)
                         return
                     }
-                    let out = self.rewrite(t2, base: r2?.url ?? m)
+                    var segs: [URL] = []
+                    let out = self.rewrite(t2, base: r2?.url ?? m, segs: &segs)
                     self.send(data: Data(out.utf8),
                               mime: "application/vnd.apple.mpegurl", path: "/hls.m3u8", conn)
+                    self.prefetch(segs)
                 }
                 return
             }
@@ -519,69 +534,306 @@ final class LocalHTTPServer {
             sendText("bad url", 400, conn)
             return
         }
+        let key = target.absoluteString
 
-        load(target, attempt: 0, timeout: 30) { [weak self] data, resp, err in
+        // 命中预取 / 上一次的缓存：直接吐，省一次 CDN 往返
+        if let hit = segCacheGet(key) {
+            let (body, mime) = finalizeSeg(hit, "", path: target.path)
+            send(data: body, mime: mime, path: "/seg", conn)
+            return
+        }
+
+        load(target, timeout: 30) { [weak self] data, resp, err in
             guard let self = self else { return }
-            guard var body = data, err == nil else {
+            guard let raw = data, err == nil else {
                 self.sendText("seg error", 502, conn)
                 return
             }
             // 有些子清单地址没有 .m3u8 后缀，被当成分片转到这里：还是得按清单改写
-            if let text = String(data: body, encoding: .utf8), text.contains("#EXTM3U") {
-                let out = self.rewrite(text, base: resp?.url ?? target)
+            if let text = String(data: raw, encoding: .utf8), text.contains("#EXTM3U") {
+                var segs: [URL] = []
+                let out = self.rewrite(text, base: resp?.url ?? target, segs: &segs)
                 self.send(data: Data(out.utf8),
                           mime: "application/vnd.apple.mpegurl", path: "/seg.m3u8", conn)
+                self.prefetch(segs)
                 return
             }
-            var mime = self.mimeType(target.path)
-            if let ct = resp?.mimeType, !ct.isEmpty,
-               mime == "application/octet-stream" || mime == "image/jpeg" || mime == "image/png" {
-                mime = ct
-            }
-            // JPEG/PNG 外壳的假分片：剥掉图片部分，按 TS 包对齐交给播放器
-            let low = target.path.lowercased()
-            if (low.hasSuffix(".jpg") || low.hasSuffix(".jpeg") || low.hasSuffix(".png")),
-               let start = self.findTsStart(body), start > 0 {
-                body = body.subdata(in: start..<body.count)
-                mime = "video/mp2t"
-            }
+            let (body, mime) = self.finalizeSeg(raw, resp?.mimeType ?? "", path: target.path)
+            self.segCachePut(key, raw)
             self.send(data: body, mime: mime, path: "/seg", conn)
         }
     }
 
-    private func fetch(_ url: URL, _ conn: NWConnection, allowDowngrade: Bool) {
-        var r = URLRequest(url: url)
-        r.timeoutInterval = 22
-        r.setValue(ua, forHTTPHeaderField: "User-Agent")
-        r.setValue("https://\(url.host ?? "")/", forHTTPHeaderField: "Referer")
-        r.setValue("application/json,text/plain,*/*", forHTTPHeaderField: "Accept")
+    /// 剥掉 JPEG 外壳、纠正 MIME。分片可能是「JPEG 头 + 真 TS」，
+    /// 播放器看到 image/jpeg 直接拒，必须按 188 字节对齐找 TS 起点。
+    private func finalizeSeg(_ raw: Data, _ upstreamMime: String, path: String) -> (Data, String) {
+        var body = raw
+        var mime = mimeType(path)
+        if mime == "application/octet-stream", !upstreamMime.isEmpty { mime = upstreamMime }
+        if raw.count > 2, raw[0] == 0xFF, raw[1] == 0xD8, let start = findTsStart(raw), start > 0 {
+            body = raw.subdata(in: start..<raw.count)
+        }
+        if !body.isEmpty, body[body.startIndex] == 0x47, body.count % 188 == 0 {
+            mime = "video/mp2t"
+        }
+        return (body, mime)
+    }
 
-        session.dataTask(with: r) { [weak self] data, resp, err in
-            guard let self = self else { return }
+    // MARK: - 分片缓存与预取
 
-            if err != nil, allowDowngrade, url.scheme == "https",
-               var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) {
-                comps.scheme = "http"
-                if let h = comps.url {
-                    self.fetch(h, conn, allowDowngrade: false)
-                    return
+    private let segLock = NSLock()
+    private var segCache: [String: Data] = [:]
+    private var segOrder: [String] = []
+
+    private func segCacheGet(_ key: String) -> Data? {
+        segLock.lock(); defer { segLock.unlock() }
+        return segCache[key]
+    }
+
+    private func segCachePut(_ key: String, _ d: Data) {
+        guard !d.isEmpty, d.count < 8 * 1024 * 1024 else { return }
+        segLock.lock(); defer { segLock.unlock() }
+        if segCache[key] != nil { return }
+        segCache[key] = d
+        segOrder.append(key)
+        // 最多留 24 片（约 12MB），够覆盖预取 + 回看，也不会撑爆内存
+        while segOrder.count > 24 {
+            let old = segOrder.removeFirst()
+            segCache.removeValue(forKey: old)
+        }
+    }
+
+    /// 清单一到就先拉前几片：播放器来要的时候已经在手里，首帧快很多
+    private func prefetch(_ segs: [URL]) {
+        for u in segs.prefix(3) {
+            let key = u.absoluteString
+            if segCacheGet(key) != nil { continue }
+            load(u, timeout: 25) { [weak self] data, _, err in
+                guard let self = self, let d = data, err == nil else { return }
+                self.segCachePut(key, d)
+            }
+        }
+    }
+
+    // MARK: - 测速（播放页「检测中…」就是它）
+
+    private struct SegInfo {
+        var first: URL?
+        var dur: Double = 0
+        var count: Int = 0
+        var res: String = ""
+    }
+
+    private func regexStr(_ s: String, _ pat: String) -> String? {
+        guard let re = try? NSRegularExpression(pattern: pat) else { return nil }
+        let ns = s as NSString
+        guard let m = re.firstMatch(in: s, range: NSRange(location: 0, length: ns.length)),
+              m.numberOfRanges > 1 else { return nil }
+        return ns.substring(with: m.range(at: 1))
+    }
+
+    /// 同步取一次（只给 /speed 用，跑在并发队列上，不占主线程）
+    private func fetchSync(_ url: URL, timeout: TimeInterval) -> (Data?, HTTPURLResponse?) {
+        var out: (Data?, HTTPURLResponse?) = (nil, nil)
+        let sem = DispatchSemaphore(value: 0)
+        load(url, timeout: timeout) { d, r, _ in
+            out = (d, r)
+            sem.signal()
+        }
+        _ = sem.wait(timeout: .now() + timeout + 8)
+        return out
+    }
+
+    private func qualityOf(_ kbps: Int) -> String {
+        if kbps <= 0 { return "" }
+        if kbps < 800 { return "标清" }
+        if kbps < 1800 { return "高清" }
+        if kbps < 3500 { return "超清" }
+        if kbps < 7000 { return "蓝光" }
+        return "4K"
+    }
+
+    /// 分享页 → 真 m3u8。有些站给的是 /play/xxxx，真链在同目录 index.m3u8
+    private func resolvePlaylistPage(_ url: URL) -> URL? {
+        let (data, _) = fetchSync(url, timeout: 15)
+        guard let data = data else { return nil }
+        if data.count > 7, data.prefix(400).range(of: Data("#EXTM3U".utf8)) != nil { return url }
+        guard let text = String(data: data, encoding: .utf8) else { return nil }
+        if let m = findM3U8(in: text, base: url) { return m }
+        if url.path.contains("/play/") {
+            var c = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            c?.query = nil
+            var t = c?.url?.absoluteString ?? url.absoluteString
+            t = t.hasSuffix("/") ? (t + "index.m3u8") : (t + "/index.m3u8")
+            if let guess = URL(string: t) {
+                let (d2, _) = fetchSync(guess, timeout: 15)
+                if let d2 = d2, d2.count > 7,
+                   d2.prefix(400).range(of: Data("#EXTM3U".utf8)) != nil { return guess }
+            }
+        }
+        return nil
+    }
+
+    /// 多码率清单挑 BANDWIDTH 最高那档继续下钻，拿到第一个分片和它的时长
+    private func firstSeg(_ m3u8: URL, depth: Int) -> SegInfo {
+        var info = SegInfo()
+        let (data, _) = fetchSync(m3u8, timeout: 15)
+        guard let data = data, let text = String(data: data, encoding: .utf8) else { return info }
+        let lines = text.components(separatedBy: "\n").map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }
+
+        if text.contains("#EXT-X-STREAM-INF") {
+            var bestLine = "", bestRes = ""
+            var bestBW = -1
+            for (i, ln) in lines.enumerated() where ln.hasPrefix("#EXT-X-STREAM-INF") {
+                var j = i + 1
+                while j < lines.count && (lines[j].isEmpty || lines[j].hasPrefix("#")) { j += 1 }
+                if j >= lines.count { continue }
+                let bw = Int(regexStr(ln, "BANDWIDTH=(\\d+)") ?? "0") ?? 0
+                if bw > bestBW {
+                    bestBW = bw
+                    bestLine = lines[j]
+                    bestRes = regexStr(ln, "RESOLUTION=(\\d+x\\d+)") ?? ""
                 }
             }
-            if let err = err {
-                self.sendJSON(["ok": false, "error": err.localizedDescription], conn)
+            if !bestLine.isEmpty, depth < 3,
+               let sub = URL(string: bestLine, relativeTo: m3u8)?.absoluteURL {
+                var r = firstSeg(sub, depth: depth + 1)
+                if r.res.isEmpty { r.res = bestRes }
+                return r
+            }
+            return info
+        }
+
+        info.res = regexStr(text, "RESOLUTION=(\\d+x\\d+)") ?? ""
+        var cur = 0.0
+        for t in lines {
+            if t.hasPrefix("#EXTINF:") {
+                let v = t.dropFirst(8).components(separatedBy: ",").first ?? "0"
+                cur = Double(v.trimmingCharacters(in: .whitespaces)) ?? 0
+            } else if !t.isEmpty && !t.hasPrefix("#") {
+                info.count += 1
+                if info.first == nil {
+                    info.first = URL(string: t, relativeTo: m3u8)?.absoluteURL
+                    info.dur = cur
+                    return info
+                }
+            }
+        }
+        return info
+    }
+
+    private func handleSpeed(_ req: Request, _ conn: NWConnection) {
+        guard let target0 = targetURL(req) else {
+            sendText("u required", 400, conn)
+            return
+        }
+        var target = target0
+        if !target.path.lowercased().contains(".m3u8") {
+            if let real = resolvePlaylistPage(target) { target = real }
+            else {
+                sendJSON(["ok": false, "ms": 0, "kbps": 0, "quality": ""], conn)
                 return
             }
-            guard let data = data else {
-                self.sendJSON(["ok": false, "error": "empty"], conn)
+        }
+
+        let info = firstSeg(target, depth: 0)
+        guard let first = info.first else {
+            sendJSON(["ok": false, "ms": 0, "kbps": 0, "quality": ""], conn)
+            return
+        }
+
+        // 只抓前 128 KB 比速度，整片拉下来测速本身就成了负担
+        var r = URLRequest(url: first)
+        r.timeoutInterval = 15
+        r.setValue(ua, forHTTPHeaderField: "User-Agent")
+        r.setValue(referer(first), forHTTPHeaderField: "Referer")
+        r.setValue("bytes=0-131071", forHTTPHeaderField: "Range")
+
+        let t0 = Date()
+        session.dataTask(with: r) { [weak self] data, resp, err in
+            guard let self = self else { return }
+            let ms = Int(Date().timeIntervalSince(t0) * 1000)
+            guard let data = data, err == nil, !data.isEmpty else {
+                self.sendJSON(["ok": false, "ms": 0, "kbps": 0, "quality": ""], conn)
                 return
             }
-            var mime = "application/json; charset=utf-8"
-            if let h = (resp as? HTTPURLResponse)?.allHeaderFields as? [String: Any],
-               let ct = h["Content-Type"] as? String, !ct.isEmpty {
-                mime = ct
+            var size = data.count
+            if let http = resp as? HTTPURLResponse {
+                for (k, v) in http.allHeaderFields {
+                    if let key = k as? String, key.lowercased() == "content-range",
+                       let sv = v as? String, let total = sv.components(separatedBy: "/").last,
+                       let n = Int(total.trimmingCharacters(in: .whitespaces)) {
+                        size = n
+                    }
+                }
             }
-            self.send(data: data, mime: mime, path: "/proxy", conn)
+            let kbps = info.dur > 0 ? Int(Double(size) * 8 / info.dur / 1000) : 0
+            self.sendJSON(["ok": true, "ms": ms, "kbps": kbps,
+                           "quality": self.qualityOf(kbps),
+                           "res": info.res, "size": size], conn)
         }.resume()
+    }
+
+    // MARK: - 分类表（片库子分类映射，缺了会筛不出内容）
+
+    private var catsCache: [String: (TimeInterval, [[String: Any]])] = [:]
+    private let catsLock = NSLock()
+
+    private func sourceBase(_ sid: String) -> String? {
+        guard let root = siteRoot,
+              let d = FileManager.default.contents(atPath: root + "/sources.json"),
+              let obj = try? JSONSerialization.jsonObject(with: d),
+              let dict = obj as? [String: Any],
+              let arr = dict["sources"] as? [[String: Any]] else { return nil }
+        for s in arr where (s["id"] as? String) == sid {
+            return s["base"] as? String
+        }
+        return nil
+    }
+
+    /// 各站 type_id 不统一（百度云 13=大陆剧，魔都 26=国产剧），必须问源站要
+    private func handleCats(_ sid: String, _ conn: NWConnection) {
+        if sid.isEmpty {
+            sendJSON(["ok": true, "src": "", "cats": []], conn)
+            return
+        }
+        catsLock.lock()
+        let hit = catsCache[sid]
+        catsLock.unlock()
+        if let hit = hit, Date().timeIntervalSince1970 - hit.0 < 600 {
+            sendJSON(["ok": true, "src": sid, "cats": hit.1], conn)
+            return
+        }
+        guard var b = sourceBase(sid) else {
+            sendJSON(["ok": true, "src": sid, "cats": []], conn)
+            return
+        }
+        while b.hasSuffix("/") { b.removeLast() }
+        guard let u = URL(string: b + "/api.php/provide/vod/?ac=class") else {
+            sendJSON(["ok": true, "src": sid, "cats": []], conn)
+            return
+        }
+
+        load(u, timeout: 12) { [weak self] data, _, err in
+            guard let self = self else { return }
+            var cats: [[String: Any]] = []
+            if let data = data, err == nil,
+               let obj = try? JSONSerialization.jsonObject(with: data),
+               let dict = obj as? [String: Any],
+               let cls = dict["class"] as? [[String: Any]] {
+                for c in cls {
+                    let name = (c["type_name"] as? String) ?? ""
+                    if name.isEmpty { continue }
+                    cats.append(["id": c["type_id"] ?? 0, "name": name])
+                }
+            }
+            self.catsLock.lock()
+            self.catsCache[sid] = (Date().timeIntervalSince1970, cats)
+            self.catsLock.unlock()
+            self.sendJSON(["ok": true, "src": sid, "cats": cats], conn)
+        }
     }
 
     // MARK: - 本地接口（与 serve.py 对齐）
@@ -883,10 +1135,28 @@ final class LocalHTTPServer {
             sendJSON(["ok": true, "allow": allow], conn)
 
         case "/api/cats":
-            sendJSON(["ok": true, "cats": []], conn)
+            let sid = (queryValue(req.query, "src")?.removingPercentEncoding) ?? ""
+            handleCats(sid, conn)
 
-        case "/api/search/log", "/api/search/clear", "/api/search/del":
-            sendJSON(["ok": true, "list": []], conn)
+        case "/api/search/log":
+            let suid = uid ?? 0
+            if req.method == "POST" {
+                let kw = (body["kw"] as? String) ?? ""
+                db.searchLog(uid: suid, kw: kw)
+                sendJSON(["ok": true], conn)
+            } else {
+                sendJSON(["ok": true, "list": db.searchList(uid: suid)], conn)
+            }
+
+        case "/api/search/del":
+            if let sid = body["id"] as? Int {
+                db.searchDel(uid: uid ?? 0, id: sid)
+            }
+            sendJSON(["ok": true], conn)
+
+        case "/api/search/clear":
+            db.searchClear(uid: uid ?? 0)
+            sendJSON(["ok": true], conn)
 
         default:
             sendJSON(["ok": true], conn)
