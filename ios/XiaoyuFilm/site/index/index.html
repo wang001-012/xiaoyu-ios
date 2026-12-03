@@ -1,0 +1,1498 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="小宇的影片大全">
+<title>小宇的影片大全</title>
+<style>
+  :root{
+    --bg:#07070a;
+    --txt:#f5f5f7;
+    --sub:rgba(235,235,245,.55);
+    --gold:#f7cb4b;
+    --glass:rgba(255,255,255,.065);
+    --glass-hi:rgba(255,255,255,.11);
+    --line:rgba(255,255,255,.11);
+    --blur:blur(22px) saturate(180%);
+    --maxw:1180px;
+    --gutter:14px;
+  }
+  /* 内容区左右留白：手机 14，平板 20，桌面按剩余宽度自动居中 */
+  @media (min-width:760px){ :root{ --gutter:20px } }
+  @media (min-width:1220px){ :root{ --gutter:calc((100vw - var(--maxw)) / 2) } }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{background:var(--bg)}
+  body{margin:0;background:transparent;color:var(--txt);position:relative;
+       font:14px/1.5 -apple-system,"PingFang SC","Helvetica Neue",sans-serif;
+       padding-bottom:calc(76px + env(safe-area-inset-bottom));
+       -webkit-font-smoothing:antialiased}
+  /* 背景光斑：玻璃得透点东西才像玻璃，纯黑上叠半透明就是灰块 */
+  body::before{content:'';position:fixed;top:0;right:0;bottom:0;left:0;z-index:-1;
+       pointer-events:none;
+       background:
+         radial-gradient(520px 380px at 10% 4%, rgba(247,203,75,.22), transparent 62%),
+         radial-gradient(640px 470px at 92% 12%, rgba(106,146,255,.20), transparent 64%),
+         radial-gradient(560px 500px at 45% 98%, rgba(182,120,255,.14), transparent 66%),
+         linear-gradient(180deg,#08080b 0%,#0b0b11 46%,#07070a 100%)}
+
+  /* ---- 顶栏 ---- */
+  .bar{position:-webkit-sticky;position:sticky;top:0;z-index:20;
+       padding:calc(10px + env(safe-area-inset-top)) var(--gutter) 10px;
+       background:rgba(12,12,16,.52);
+       -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
+       border-bottom:1px solid rgba(255,255,255,.07)}
+  .topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .title{font-size:17px;font-weight:600;letter-spacing:.3px;color:#fff;margin:0;
+         flex:1;min-width:0;overflow:hidden;
+         text-overflow:ellipsis;white-space:nowrap;padding-right:6px}
+  .acts{display:flex;align-items:center}
+  .acts .sbtn + .sbtn{margin-left:8px}
+  .sbtn{width:34px;height:34px;border-radius:12px;border:1px solid var(--line);
+        background:var(--glass);color:rgba(255,255,255,.86);
+        -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+        display:flex;align-items:center;justify-content:center;padding:0;flex:0 0 auto}
+  .sbtn svg{width:16px;height:16px}
+  .sbtn:active{background:var(--glass-hi);transform:scale(.94)}
+  .sbtn.on{background:rgba(247,203,75,.92);border-color:rgba(247,203,75,.92);color:#181203}
+  .dlbtn{color:var(--gold);background:rgba(247,203,75,.10);border-color:rgba(247,203,75,.26)}
+
+  /* ---- 搜索 ---- */
+  .searchwrap{display:none;margin-top:2px;align-items:center}
+  .searchwrap.on{display:flex}
+  /* 搜索时整条顶栏换成单行：返回 + 输入 + 搜索，返回就在左上角 */
+  .bar.searching .topbar{display:none}
+  .bar.searching .searchwrap{margin-top:0}
+  .searchwrap .srchback{width:34px;height:34px;margin-right:8px;flex:0 0 auto;
+        border-radius:11px;border:1px solid var(--line);background:var(--glass);
+        color:rgba(255,255,255,.82);
+        display:flex;align-items:center;justify-content:center;padding:0;
+        -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+  .searchwrap .srchback svg{width:16px;height:16px}
+  .searchwrap .srchback:active{background:var(--glass-hi);transform:scale(.94)}
+  .searchwrap input{flex:1;min-width:0;margin-right:8px;
+        background:rgba(255,255,255,.06);border:1px solid var(--line);
+        border-radius:13px;padding:9px 13px;color:#fff;font-size:16px;outline:none;
+        height:38px;
+        -webkit-appearance:none;appearance:none}
+  .searchwrap input::-webkit-input-placeholder{color:rgba(255,255,255,.32)}
+  .searchwrap input:focus{border-color:rgba(247,203,75,.5);background:rgba(255,255,255,.09)}
+  .searchwrap button{border:0;border-radius:13px;background:rgba(247,203,75,.95);
+        color:#181203;font-size:13px;font-weight:600;padding:0 15px;flex:0 0 auto;height:38px}
+
+  /* ---- 胶囊 ---- */
+  .chips{display:flex;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:0 0 auto;margin-right:8px;padding:6px 13px;border-radius:999px;
+        background:var(--glass);border:1px solid rgba(255,255,255,.10);
+        color:rgba(255,255,255,.62);font-size:12.5px;white-space:nowrap}
+  .chip.on{background:rgba(255,255,255,.94);border-color:transparent;color:#131316;font-weight:600}
+  .cats{margin-top:8px}
+  .cats .chip{padding:5px 11px;font-size:11.5px;background:transparent;
+        border-color:rgba(255,255,255,.10);color:rgba(255,255,255,.46)}
+  .cats .chip.on2{background:rgba(247,203,75,.95);border-color:transparent;color:#181203;font-weight:600}
+
+  /* ---- 海报墙 ---- */
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);grid-gap:16px 10px;gap:16px 10px;
+        padding:16px var(--gutter)}
+  .card{cursor:pointer;transition:transform .18s ease}
+  .card:active{transform:scale(.965)}
+  .poster{position:relative;width:100%;height:0;padding-top:150%;border-radius:12px;
+          overflow:hidden;background:rgba(255,255,255,.05);
+          border:1px solid rgba(255,255,255,.09);
+          box-shadow:0 8px 22px rgba(0,0,0,.42)}
+  .poster img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;display:block}
+  .tag{position:absolute;left:5px;bottom:5px;font-size:9.5px;padding:2px 5px;border-radius:6px;
+       background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.16);
+       -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+       color:#fff;max-width:92%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .name{font-size:12px;margin-top:6px;line-height:1.35;max-height:2.7em;overflow:hidden;
+        color:rgba(255,255,255,.82)}
+
+  /* ---- 其他 ---- */
+  .more{display:block;margin:0 auto 24px;padding:10px 26px;border-radius:999px;
+        background:var(--glass);color:rgba(255,255,255,.8);
+        border:1px solid var(--line);font-size:13px;
+        -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+  .ph{padding:84px 30px;text-align:center;color:var(--sub);font-size:13px}
+
+  /* ---- 搜索结果 ---- */
+  .reslist{display:none;padding:6px 0 24px}
+  .reslist.on{display:block}
+  .row{display:flex;align-items:center;margin:0 var(--gutter) 8px;padding:10px;border-radius:14px;
+       background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.07);cursor:pointer}
+  .row:active{background:rgba(255,255,255,.09)}
+  .row .th{width:54px;height:76px;margin-right:11px;border-radius:9px;overflow:hidden;
+        background:rgba(255,255,255,.05);flex:0 0 auto}
+  .row .th img{width:100%;height:100%;object-fit:cover;display:block}
+  .row .meta{min-width:0;flex:1}
+  .row .t{font-size:14px;line-height:1.35;max-height:2.7em;overflow:hidden;color:rgba(255,255,255,.95)}
+  .row .s{font-size:11.5px;color:var(--sub);margin-top:3px;overflow:hidden;
+        text-overflow:ellipsis;white-space:nowrap}
+  .row .r{font-size:11px;color:var(--gold);margin-top:3px;overflow:hidden;
+        text-overflow:ellipsis;white-space:nowrap}
+
+  /* ---- 播放器 ---- */
+  .player{position:fixed;top:0;right:0;bottom:0;left:0;background:#000;z-index:99;
+          display:none;flex-direction:column}
+  .player.on{display:flex}
+  .phead{display:flex;align-items:center;
+         padding:calc(8px + env(safe-area-inset-top)) var(--gutter) 8px;color:#fff;
+         background:linear-gradient(180deg,rgba(0,0,0,.55),rgba(0,0,0,0))}
+  .phead span{font-size:14px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .phead button{background:none;border:0;color:#fff;font-size:22px;padding:4px 6px}
+  .phead .castbtn{display:flex;align-items:center;justify-content:center;
+        width:34px;height:34px;border-radius:12px;padding:0;
+        background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.14);
+        -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+  .phead .castbtn svg{width:19px;height:19px}
+  video{width:100%;background:#000;flex:0 0 auto}
+  /* 选集区吃满剩余高度并自己滚，别把 video 挤扁 */
+  .eps{flex:1 1 auto;min-height:0}
+  .perr{display:none;padding:10px 14px;color:#ff8f8f;font-size:12.5px;
+        text-align:center;line-height:1.5;background:rgba(255,80,80,.06)}
+  .perr.on{display:block}
+  .eps{padding:14px var(--gutter);overflow-y:auto;-webkit-overflow-scrolling:touch;
+       background:rgba(10,10,14,.92);
+       -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
+  .eps b{display:block;font-size:12px;color:var(--sub);font-weight:500;
+         margin-bottom:10px;letter-spacing:.4px}
+  .eps b + .linebox{margin-bottom:16px}
+  /* 线路选择 */
+  .linebox{display:flex;overflow-x:auto;-webkit-overflow-scrolling:touch;
+           scrollbar-width:none;padding-bottom:2px}
+  .linebox::-webkit-scrollbar{display:none}
+  .linebtn{flex:0 0 auto;margin-right:8px;padding:8px 13px;border-radius:10px;
+           font-size:12px;white-space:nowrap;cursor:pointer;
+           background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);
+           color:rgba(255,255,255,.7);font-family:inherit;-webkit-appearance:none;appearance:none}
+  .linebtn.on{background:rgba(247,203,75,.95);border-color:transparent;color:#181203;font-weight:600}
+  .linebtn .ms{opacity:.7;margin-left:4px;font-size:11px}
+  .linebtn .fast{color:#5be08a;margin-left:4px;font-size:11px}
+  .linebtn.on .fast,.linebtn.on .ms{color:#181203;opacity:.85}
+  .epgrid{display:grid;grid-template-columns:repeat(4,1fr);grid-gap:8px;gap:8px}
+  .ep{padding:10px 4px;text-align:center;font-size:12px;border-radius:10px;
+      background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);
+      color:rgba(255,255,255,.76)}
+  .ep.on{background:rgba(247,203,75,.95);border-color:transparent;color:#181203;font-weight:600}
+
+  /* ---- 投屏面板 ---- */
+  .sheet{position:fixed;top:0;right:0;bottom:0;left:0;z-index:120;
+         background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center;
+         -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+  .sheet.on{display:flex}
+  .sheetbox{width:100%;max-width:520px;background:rgba(22,22,28,.84);
+        -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
+        border:1px solid rgba(255,255,255,.12);border-bottom:0;
+        border-radius:20px 20px 0 0;
+        padding:16px 16px calc(20px + env(safe-area-inset-bottom));
+        max-height:70vh;overflow:auto;-webkit-overflow-scrolling:touch}
+  .sheethd{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .sheethd b{font-size:15px}
+  .sheethd button{background:none;border:0;color:var(--sub);font-size:13px;padding:4px}
+  .castlist .dev{display:flex;align-items:center;padding:13px 12px;border-radius:12px;
+        background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.09);
+        margin-bottom:8px;cursor:pointer}
+  .castlist .dev:active{background:rgba(255,255,255,.11)}
+  .castlist .dev .nm{font-size:14px}
+  .castlist .dev .md{font-size:11px;color:var(--sub);margin-top:2px}
+  .casttip{font-size:12px;color:rgba(255,255,255,.45);line-height:1.65;margin-top:6px}
+  .casttip b{color:rgba(255,255,255,.75);font-weight:500}
+
+  /* ---- 分段控件 ---- */
+  .seg{display:flex;margin-bottom:10px;padding:3px;border-radius:12px;
+       background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08)}
+  .seg button{flex:1;border:0;background:transparent;color:rgba(255,255,255,.52);
+       font-size:13px;padding:7px 0;border-radius:9px;font-weight:500;
+       font-family:inherit;-webkit-appearance:none;appearance:none}
+  .seg button.on{background:rgba(255,255,255,.13);color:#fff;font-weight:600}
+
+  /* ---- 推荐页榜单 ---- */
+  #rec{display:none;padding-top:14px}
+  .shelf{margin-bottom:20px}
+  .shelfhd{display:flex;align-items:baseline;padding:0 var(--gutter) 9px}
+  .shelfhd b{font-size:15px;font-weight:600;letter-spacing:.2px}
+  .shelfhd span{margin-left:8px;font-size:11px;color:var(--sub)}
+  .shelfrow{display:flex;overflow-x:auto;padding:2px var(--gutter) 4px;
+       -webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .shelfrow::-webkit-scrollbar{display:none}
+  .rcard{flex:0 0 104px;margin-right:10px;cursor:pointer;transition:transform .16s ease}
+  .rcard:active{transform:scale(.955)}
+  .rposter{position:relative;width:100%;height:0;padding-top:150%;border-radius:11px;
+       overflow:hidden;background:rgba(255,255,255,.05);
+       border:1px solid rgba(255,255,255,.09);box-shadow:0 6px 18px rgba(0,0,0,.4)}
+  .rposter img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;display:block}
+  .rname{font-size:12px;margin-top:6px;line-height:1.35;max-height:2.7em;overflow:hidden;
+       color:rgba(255,255,255,.82)}
+  .rank{position:absolute;left:5px;top:5px;min-width:18px;height:18px;line-height:18px;
+       text-align:center;font-size:11px;font-weight:700;border-radius:6px;
+       background:rgba(0,0,0,.55);color:#fff;border:1px solid rgba(255,255,255,.18)}
+  .rk1{background:linear-gradient(135deg,#f7cb4b,#e0a800);color:#1a1405;border-color:transparent}
+  .rk2{background:linear-gradient(135deg,#d8dbe3,#a8adb8);color:#1a1405;border-color:transparent}
+  .rk3{background:linear-gradient(135deg,#d9a06a,#b8753c);color:#1a1405;border-color:transparent}
+  .rtag{position:absolute;left:4px;right:4px;bottom:4px;font-size:9px;padding:2px 4px;
+       border-radius:5px;background:rgba(0,0,0,.5);color:#fff;
+       overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* ================= 平板 / 桌面 ================= */
+  @media (min-width:760px){
+    .grid{grid-template-columns:repeat(4,1fr)}
+    .reslist{max-width:860px;margin:0 auto}
+    .shelfrow .rcard{flex:0 0 118px;margin-right:12px}
+    .name{font-size:12.5px}
+    /* 播放器：别让视频占满整个桌面高度，选集挪到下面 */
+    .player.on{display:flex}
+    video{height:68vh;object-fit:contain;background:#000}
+    .epgrid{grid-template-columns:repeat(8,1fr)}
+    .eps{max-width:1180px;width:100%;margin:0 auto}
+    .phead{max-width:1180px;width:100%;margin:0 auto}
+    .sheetbox{border-radius:18px;margin-bottom:24px;
+      border-bottom:1px solid rgba(255,255,255,.12)}
+    .sheet{align-items:center}
+  }
+  @media (min-width:760px){
+    .tabbar{justify-content:center}
+    .tabitem{flex:0 0 140px}
+  }
+  @media (min-width:1100px){
+    .grid{grid-template-columns:repeat(6,1fr)}
+    .shelfrow .rcard{flex:0 0 132px;margin-right:14px}
+    .shelfhd b{font-size:16px}
+    .title{font-size:18px}
+    .sbtn:hover{background:rgba(255,255,255,.14);color:#fff}
+    .seg button:hover{color:rgba(255,255,255,.85)}
+  }
+  /* 鼠标设备才给 hover，触屏不要 */
+  @media (hover:hover) and (pointer:fine){
+    .card:hover .poster{border-color:rgba(255,255,255,.24);
+      box-shadow:0 14px 32px rgba(0,0,0,.55);transform:translateY(-2px)}
+    .card:hover .name{color:#fff}
+    .poster{transition:transform .22s ease, box-shadow .22s ease, border-color .22s ease}
+    .rcard:hover{transform:translateY(-3px)}
+    .rcard:hover .rname{color:#fff}
+    .row:hover{background:rgba(255,255,255,.085);border-color:rgba(255,255,255,.12)}
+    .chip:hover{color:#fff;border-color:rgba(255,255,255,.2)}
+    .ep:hover{background:rgba(255,255,255,.12)}
+    .castlist .dev:hover{background:rgba(255,255,255,.1)}
+    .more:hover{background:rgba(255,255,255,.12);color:#fff}
+  }
+  /* 桌面滚动条细一点，别打断玻璃感 */
+  @media (min-width:760px){
+    ::-webkit-scrollbar{width:8px;height:8px}
+    ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:4px}
+    ::-webkit-scrollbar-track{background:transparent}
+  }
+
+  /* ---- 底部导航 ---- */
+  .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;
+       height:calc(56px + env(safe-area-inset-bottom));
+       padding-bottom:env(safe-area-inset-bottom);
+       display:flex;align-items:stretch;
+       background:rgba(12,12,16,.72);
+       -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
+       border-top:1px solid rgba(255,255,255,.08)}
+  .tabitem{flex:1;border:0;background:transparent;color:rgba(255,255,255,.45);
+       display:flex;flex-direction:column;align-items:center;justify-content:center;
+       font-size:10.5px;font-family:inherit;-webkit-appearance:none;appearance:none;
+       padding:6px 0}
+  .tabitem svg{width:22px;height:22px;margin-bottom:3px}
+  .tabitem.on{color:var(--gold)}
+
+  /* ---- 用户页 ---- */
+  .uhead{display:flex;align-items:center;padding:14px;border-radius:16px;
+       background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);
+       margin-bottom:16px}
+  .uavatar{width:48px;height:48px;border-radius:50%;margin-right:13px;flex:0 0 auto;
+       background:linear-gradient(145deg,rgba(247,203,75,.25),rgba(247,203,75,.06));
+       border:1px solid rgba(247,203,75,.28);
+       display:flex;align-items:center;justify-content:center;font-size:20px}
+  .uname{font-size:16px;font-weight:600}
+  .usub{font-size:11.5px;color:var(--sub);margin-top:3px}
+  .ufield{margin-bottom:10px}
+  .ufield input{width:100%;height:46px;padding:0 14px;border-radius:12px;
+       background:rgba(255,255,255,.06);border:1px solid var(--line);
+       color:#fff;font-size:16px;outline:none;
+       -webkit-appearance:none;appearance:none}
+  .ufield input:focus{border-color:rgba(247,203,75,.5);background:rgba(255,255,255,.09)}
+  .ubtn{display:block;width:100%;height:48px;border:0;border-radius:12px;
+       background:rgba(247,203,75,.95);color:#181203;font-size:15px;font-weight:650;
+       letter-spacing:1px;font-family:inherit;-webkit-appearance:none;appearance:none}
+  .ubtn:active{opacity:.85}
+  .ubtn.ghost{background:rgba(255,255,255,.07);color:rgba(255,255,255,.8);
+       border:1px solid var(--line);font-weight:500;letter-spacing:0}
+  .uswitch{text-align:center;font-size:12.5px;color:var(--gold);margin-top:14px;padding:6px}
+  .umsg{min-height:18px;font-size:12px;color:#ff8f8f;margin:2px 0 6px;text-align:center}
+
+  /* 历史 */
+  .histhead{display:flex;align-items:baseline;justify-content:space-between;
+       margin:22px 0 10px}
+  .histhead b{font-size:14px}
+  .histhead span{font-size:11.5px;color:var(--sub)}
+  .hday{font-size:12px;color:var(--sub);margin:16px 0 8px;letter-spacing:.5px}
+  .hitem{display:flex;align-items:center;padding:8px;border-radius:12px;
+       background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.07);
+       margin-bottom:8px;cursor:pointer}
+  .hitem:active{background:rgba(255,255,255,.09)}
+  .hcover{width:46px;height:64px;border-radius:8px;overflow:hidden;flex:0 0 auto;
+       margin-right:11px;background:rgba(255,255,255,.05)}
+  .hcover img{width:100%;height:100%;object-fit:cover;display:block}
+  .hmeta{min-width:0;flex:1}
+  .htitle{font-size:13.5px;line-height:1.35;max-height:2.7em;overflow:hidden}
+  .hep{font-size:11.5px;color:var(--gold);margin-top:4px;overflow:hidden;
+       text-overflow:ellipsis;white-space:nowrap}
+  .hsrc{font-size:10.5px;color:rgba(255,255,255,.35);margin-top:3px}
+  .empty{padding:40px 20px;text-align:center;color:rgba(255,255,255,.3);font-size:13px}
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <div class="topbar">
+    <div class="title">小宇的影片大全</div>
+    <div class="acts">
+      <button class="sbtn" id="sbtn" aria-label="搜索">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="M16.5 16.5L21 21"></path>
+        </svg>
+      </button>
+      <button class="sbtn dlbtn" id="dlbtn" aria-label="下载 App">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3v11"></path>
+          <path d="M7.5 10L12 14.5 16.5 10"></path>
+          <path d="M4 17.5v2A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5v-2"></path>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="seg" id="seg">
+    <button id="segrec" class="on">推荐</button>
+    <button id="seglib">片库</button>
+  </div>
+  <div class="chips" id="chips"></div>
+  <div class="chips cats" id="cats"></div>
+  <div class="searchwrap" id="searchwrap">
+    <button class="srchback" id="srchback" aria-label="返回首页">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" stroke-linejoin="round">
+        <path d="M15 5L8 12l7 7"></path>
+      </svg>
+    </button>
+    <input id="kw" type="search" placeholder="片名 / 演员 / 关键词" autocomplete="off"
+           autocorrect="off" autocapitalize="off" enterkeyhint="search">
+    <button id="gobtn">搜索</button>
+  </div>
+</div>
+
+<div id="rec"></div>
+<div class="grid" id="grid" style="display:none"></div>
+<button class="more" id="more" style="display:none">加载更多</button>
+<div class="reslist" id="reslist"></div>
+<div class="ph" id="ph">正在聚合源站…</div>
+
+<nav class="tabbar">
+  <a class="tabitem on" href="index.html">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+         stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 10.2L12 3l9 7.2"></path>
+      <path d="M5.5 9.5V20h13V9.5"></path>
+    </svg>
+    首页
+  </a>
+  <a class="tabitem" href="../lishi.html">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+         stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.5"></circle>
+      <path d="M12 7.2V12l3.2 2"></path>
+    </svg>
+    历史
+  </a>
+  <a class="tabitem" href="../yonghu.html">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+         stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="8.5" r="3.6"></circle>
+      <path d="M4.5 20c1.2-3.6 4.1-5.4 7.5-5.4S18.3 16.4 19.5 20"></path>
+    </svg>
+    用户
+  </a>
+</nav>
+
+<div class="player" id="player">
+  <div class="phead">
+    <button id="close">‹</button>
+    <span id="ptitle"></span>
+    <button class="castbtn" id="castbtn" aria-label="投屏">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+           stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 17.5a4.5 4.5 0 0 1 4.5 4.5"></path>
+        <path d="M2 13a9 9 0 0 1 9 9"></path>
+        <path d="M2 21h.01"></path>
+        <path d="M7 6h13a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-3"></path>
+      </svg>
+    </button>
+  </div>
+  <video id="video" controls playsinline webkit-playsinline x5-playsinline
+         x-webkit-airplay="allow" airplay="allow" disablepictureinpicture></video>
+  <div class="perr" id="perr"></div>
+  <div class="eps">
+    <b>线路</b>
+    <div class="linebox" id="linebox"></div>
+    <b>选集</b>
+    <div class="epgrid" id="epgrid"></div>
+  </div>
+</div>
+
+<div class="sheet" id="castsheet">
+  <div class="sheetbox">
+    <div class="sheethd">
+      <b>投屏到</b>
+      <button id="castclose">关闭</button>
+    </div>
+    <div class="castlist" id="castlist"></div>
+    <div class="casttip" id="casttip"></div>
+  </div>
+</div>
+
+<script>
+const SOURCES_URL = './sources.json';        // 和 App 用同一份清单
+
+let sources = [], activeSource = null, page = 1, items = [], loading = false;
+let current = null, currentEp = 0;
+let activeCat = '全部';
+const CATS = ['全部', '电影', '电视剧', '综艺', '动漫'];
+let PROXY = false;        // 由 detectProxy() 决定：走 serve.py 的 /proxy 还是直连
+
+const $ = id => document.getElementById(id);
+
+// iOS 11 / Safari 12 没有 Promise.allSettled，不补会整页白屏
+if (!Promise.allSettled) {
+  Promise.allSettled = function (list) {
+    return Promise.all(Array.prototype.map.call(list, function (p) {
+      return Promise.resolve(p).then(
+        function (v) { return { status: 'fulfilled', value: v }; },
+        function (e) { return { status: 'rejected', reason: e }; }
+      );
+    }));
+  };
+}
+
+// ---------- 网络 ----------
+// 资源站接口不返回 Access-Control-Allow-Origin，浏览器直连会被同源策略拦。
+// 用 serve.py 起的服务自带 /proxy?url= 反代，探测到就走它。
+async function detectProxy() {
+  if (!/^https?:$/.test(location.protocol)) return false;
+  try {
+    const r = await fetch('/__alive', { cache: 'no-store' });
+    const j = await r.json();
+    PROXY = !!j.proxy;
+  } catch (e) { PROXY = false; }
+  return PROXY;
+}
+
+async function fetchJSON(url, headers) {
+  // 只有绝对地址的远程接口才走代理；sources.json 这种同源相对路径必须直连
+  const isRemote = /^https?:\/\//i.test(url);
+  const target = (PROXY && isRemote) ? '/proxy?url=' + encodeURIComponent(url) : url;
+  const opt = (PROXY && isRemote) ? { cache: 'no-store' } : { headers: headers || {}, cache: 'no-store' };
+  const r = await fetch(target, opt);
+  if (r.status === 401) {
+    // cookie 过期就回登录页，别在页面上报个看不懂的错
+    location.href = '/login.html?next=' + encodeURIComponent(location.pathname);
+    throw new Error('登录已过期');
+  }
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const text = await r.text();
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    // 有的站返回 GBK，直连模式下浏览器会乱码，这里给个明确提示
+    throw new Error('返回不是 JSON（可能是 GBK 编码或需要代理）');
+  }
+}
+
+// ---------- 启动 ----------
+async function boot() {
+  await detectProxy();
+  try {
+    const bundle = await fetchJSON(SOURCES_URL);
+    sources = (bundle.sources || []).filter(s => s.enabled);
+  } catch (e) {
+    $('ph').textContent = '源清单加载失败：' + e.message;
+    return;
+  }
+  if (!sources.length) { $('ph').textContent = '没有启用的源'; return; }
+  renderChips();
+  renderCats();
+  switchTab('rec');
+  loadMe();
+
+  // 从「我的」页点历史跳过来时，直接续播那一集
+  var pm = location.search.match(/[?&]play=([^&]*)/);
+  if (pm) {
+    var pu = decodeURIComponent(pm[1]);
+    var tm = location.search.match(/[?&]t=([^&]*)/);
+    var cm = location.search.match(/[?&]c=([^&]*)/);
+    var pe = parseOneLine(pu);
+    if (pe.length) {
+      var ptitle = tm ? decodeURIComponent(tm[1]) : '继续播放';
+      var pcover = cm ? decodeURIComponent(cm[1]) : '';
+      setTimeout(function () {
+        openPlayer({ title: ptitle, poster: pcover, lines: [pe], eps: pe });
+      }, 250);
+    }
+  }
+}
+
+// 分类靠每个条目的 type_name 本地判定，不依赖源站的 t 参数
+// （实测 apibdzy / wujinapi 的 t 参数一律返回 0 条，只能本地过滤）
+function catMatch(typeName, target) {
+  if (!target || target === '全部') return true;
+  const t = typeName || '';
+  if (t.indexOf('综艺') >= 0) return target === '综艺';
+  if (t.indexOf('动漫') >= 0 || t.indexOf('动画') >= 0) return target === '动漫';
+  if (t.indexOf('剧') >= 0) return target === '电视剧';
+  return target === '电影';
+}
+
+function renderCats() {
+  const box = $('cats');
+  box.innerHTML = '';
+  CATS.forEach(c => {
+    const d = document.createElement('div');
+    d.className = 'chip' + (activeCat === c ? ' on2' : '');
+    d.textContent = c;
+    d.onclick = () => {
+      activeCat = c;
+      items = []; page = 1; $('grid').innerHTML = '';
+      renderCats(); loadPage();
+    };
+    box.appendChild(d);
+  });
+}
+
+function renderChips() {
+  const box = $('chips');
+  box.innerHTML = '';
+  sources.forEach(s => {
+    const d = document.createElement('div');
+    d.className = 'chip' + (activeSource === s.id ? ' on' : '');
+    d.textContent = s.name;
+    d.onclick = () => {
+      activeSource = (activeSource === s.id) ? null : s.id;
+      items = []; page = 1; $('grid').innerHTML = '';
+      renderChips(); loadPage();
+    };
+    box.appendChild(d);
+  });
+}
+
+// ---------- 列表 ----------
+function buildURL(src, p, kw, tid) {
+  let path = src.listPath.replace('{page}', p);
+  if (kw) {
+    path = path.replace('{kw}', encodeURIComponent(kw));
+  } else {
+    // 没有关键词就把 wd 整段摘掉，有的 CMS 把空 wd 当查询条件会返回 0 条
+    path = path.replace('&wd={kw}', '').replace('?wd={kw}', '').replace('{kw}', '');
+  }
+  path = path.replace('&t={cat}', '').replace('?t={cat}', '').replace('{cat}', '');
+  // 按真实 type_id 拉某一类（苹果CMS 的 t 参数，id 每个站都不一样，得从数据里现取）
+  if (tid) path += (path.indexOf('?') >= 0 ? '&' : '?') + 't=' + tid;
+  return path.startsWith('http') ? path : src.base + path;
+}
+
+async function loadPage() {
+  if (loading) return;
+  loading = true;
+  $('ph').style.display = 'block';
+  $('ph').textContent = page === 1 ? '正在聚合源站…' : '加载中…';
+
+  const targets = activeSource ? sources.filter(s => s.id === activeSource) : sources;
+  let failed = 0;
+  const results = await Promise.allSettled(targets.map(async s => {
+    try {
+      const j = await fetchJSON(buildURL(s, page), s.headers);
+      return flatten(j, s.id);
+    } catch (e) {
+      failed++;
+      throw e;
+    }
+  }));
+
+  let got = [];
+  results.forEach(r => { if (r.status === 'fulfilled') got = got.concat(r.value); });
+
+  // 按 标题+年份 去重
+  const seen = new Set(items.map(i => i.title + '|' + (i.year || '')));
+  const fresh = got.filter(i => !seen.has(i.title + '|' + (i.year || '')) && catMatch(i.cat, activeCat));
+  items = items.concat(fresh);
+  renderGrid(fresh);
+
+  $('ph').style.display = items.length ? 'none' : 'block';
+  if (!items.length) {
+    $('ph').textContent = PROXY
+      ? '这个源没返数据，换个源试试'
+      : '拉不到数据。资源站接口不返回跨域头，需要用 serve.py 起服务打开（见 README）';
+  }
+  $('more').style.display = fresh.length ? 'block' : 'none';
+  page++;
+  loading = false;
+  if (failed && items.length) console.warn(failed + ' 个源请求失败');
+}
+
+// 递归找“像条目”的数组
+function flatten(node, sid, out = []) {
+  if (Array.isArray(node)) { node.forEach(v => flatten(v, sid, out)); return out; }
+  if (node && typeof node === 'object') {
+    const t = pick(node, ['vod_name', 'name', 'title']);
+    const u = pick(node, ['vod_play_url', 'play_url', 'url', 'm3u8']);
+    if (t && u && String(u).includes('http')) {
+      out.push({
+        id: pick(node, ['vod_id', 'id']) || t,
+        title: t,
+        year: pick(node, ['vod_year', 'year']) || '',
+        poster: pick(node, ['vod_pic', 'pic', 'poster', 'cover']) || '',
+        remark: pick(node, ['vod_remarks', 'remarks', 'note']) || '',
+        cat: pick(node, ['type_name', 'category', 'class']) || '',
+        lines: (function () {
+          const ls = parseLines(String(u));
+          return ls.length ? ls : [[{ name: '正片', url: String(u) }]];
+        })(),
+        // 排榜用的三个信号，源站不一定给，缺了当 0
+        tid: pick(node, ['type_id']) || '',
+        src: sid,
+        time: pick(node, ['vod_time', 'time']) || '',
+        score: Number(pick(node, ['vod_score', 'score'])) || 0,
+        hits: Number(pick(node, ['vod_hits', 'hits'])) || 0
+      });
+      out[out.length - 1].eps = out[out.length - 1].lines[0];
+    }
+    Object.values(node).forEach(v => flatten(v, sid, out));
+  }
+  return out;
+}
+
+function pick(o, keys) {
+  for (const k of keys) if (o[k] != null && o[k] !== '') return String(o[k]);
+  return '';
+}
+
+function parseOneLine(part) {
+  part = (part || '').trim();
+  if (!part) return [];
+  if (part.indexOf('$') < 0 && part.indexOf('#') < 0) {
+    return /^https?:/.test(part) ? [{ name: '正片', url: part }] : [];
+  }
+  return part.split('#').map(function (seg) {
+    const p = seg.split('$');
+    const url = (p[p.length - 1] || '').trim();
+    const nm = p.length > 1 ? (p[0] || '').trim() : '';
+    return { name: nm || '正片', url: url };
+  }).filter(function (e) { return /^https?:/.test(e.url); });
+}
+
+// vod_play_url 用 $$$ 分线路，每条线路内用 # 分集，全部解析出来
+function parseLines(raw) {
+  const out = [];
+  (raw || '').split('$$$').forEach(function (part) {
+    const eps = parseOneLine(part);
+    if (eps.length) out.push(eps);
+  });
+  return out;
+}
+
+function renderGrid(list) {
+  const g = $('grid');
+  list.forEach(it => {
+    const c = document.createElement('div');
+    c.className = 'card';
+    c.innerHTML = `
+      <div class="poster">
+        ${it.poster ? `<img src="${it.poster}" loading="lazy" onerror="this.style.display='none'">` : ''}
+        ${it.remark ? `<div class="tag">${esc(it.remark)}</div>` : ''}
+      </div>
+      <div class="name">${esc(it.title)}</div>`;
+    c.onclick = () => openPlayer(it);
+    g.appendChild(c);
+  });
+}
+
+function esc(s) { return String(s).replace(/[<>&"]/g, m => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[m])); }
+
+$('more').onclick = loadPage;
+
+// ---------- 推荐页 ----------
+// 榜单不是源站给的（三个源 hit 全是 0，score 大多也是 0），
+// 只能自己算：评分 + 点击数 + 连载体量 + 更新新鲜度，四项加权。
+let tab = 'rec';
+let recData = null, recTime = 0, recLoading = false;
+const REC_TTL = 180000;   // 三分钟内不重复拉
+
+function tsOf(s) {
+  if (!s) return 0;
+  var t = Date.parse(String(s).replace(/-/g, '/'));
+  return isNaN(t) ? 0 : t;
+}
+
+function classify(cat) {
+  var t = cat || '';
+  if (t.indexOf('综艺') >= 0) return '综艺';
+  if (t.indexOf('动漫') >= 0 || t.indexOf('动画') >= 0) return '动漫';
+  if (t.indexOf('剧') >= 0) return '剧集';
+  return '电影';
+}
+
+function hotScore(it) {
+  var s = 0;
+  if (it.score > 0) s += it.score * 10;              // 0~100
+  if (it.hits > 0) s += Math.log(it.hits + 1) / Math.LN10 * 12;
+  s += Math.min(it.eps.length, 40) * 0.8;            // 集数多 = 连载中
+  var t = tsOf(it.time);
+  if (t) {
+    var days = (Date.now() - t) / 86400000;
+    if (days <= 1) s += 30;
+    else if (days <= 3) s += 18;
+    else if (days <= 7) s += 8;
+  }
+  return s;
+}
+
+function applyLayout() {
+  var searching = searchMode;
+  var isRec = (tab === 'rec') && !searching;
+  var isLib = (tab === 'lib') && !searching;
+  $('seg').style.display = searching ? 'none' : 'flex';
+  $('chips').style.display = isLib ? 'flex' : 'none';
+  $('cats').style.display = isLib ? 'flex' : 'none';
+  $('rec').style.display = isRec ? 'block' : 'none';
+  $('grid').style.display = isLib ? 'grid' : 'none';
+  $('more').style.display = (isLib && items.length) ? 'block' : 'none';
+  $('reslist').classList.toggle('on', searching);
+  if (!searching) $('ph').style.display = (isLib && !items.length) ? 'block' : 'none';
+}
+
+function switchTab(t) {
+  tab = t;
+  $('segrec').classList.toggle('on', t === 'rec');
+  $('seglib').classList.toggle('on', t === 'lib');
+  if (searchMode) toggleSearch(false);
+  applyLayout();
+  if (t === 'rec') {
+    if (!recData) loadRec();
+  } else if (!items.length) {
+    loadPage();
+  }
+}
+
+function dedupeItems(list) {
+  // 同片多源重复。两层：先按标题+年份，再按标题
+  // （不同源给同一部剧的更新时间文案不一样，光靠标题+年份会漏）
+  var seen = {}, seen2 = [];
+  var out = [];
+  for (var n = 0; n < list.length; n++) {
+    var i = list[n];
+    var k = i.title + '|' + (i.year || '');
+    if (seen[k]) continue;
+    seen[k] = 1;
+    if (seen2.indexOf(i.title) >= 0) continue;
+    seen2.push(i.title);
+    out.push(i);
+  }
+  return out;
+}
+
+async function loadRec(force) {
+  if (recLoading) return;
+  if (!force && recData && (Date.now() - recTime) < REC_TTL) { renderRec(recData); return; }
+
+  recLoading = true;
+  $('rec').innerHTML = '<div class="ph">正在汇总各站榜单…</div>';
+
+  var targets = sources.filter(function (s) { return s.enabled; });
+  var tasks = [];
+  targets.forEach(function (s) {
+    [1, 2, 3].forEach(function (pg) {
+      tasks.push(
+        fetchJSON(buildURL(s, pg), s.headers)
+          .then(function (j) { return flatten(j, s.id); })
+          .catch(function () { return []; })
+      );
+    });
+  });
+
+  var got = [];
+  var res = await Promise.all(tasks);
+  res.forEach(function (a) { got = got.concat(a); });
+
+  // 先出第一版，别让人干等
+  got = dedupeItems(got);
+  recData = buildShelves(got);
+  recTime = Date.now();
+  recLoading = false;
+  renderRec(recData);
+
+  // 这几个站的"最新更新"流里电影极少（全是连载剧），
+  // 用已经抓到的电影类 type_id 定向再拉一页补上，补完再刷一版
+  var seenTid = {}, extra = [], srcMap = {};
+  for (var n = 0; n < sources.length; n++) srcMap[sources[n].id] = sources[n];
+  got.forEach(function (i) {
+    if (classify(i.cat) !== '电影' || !i.tid) return;
+    var k = i.src + '|' + i.tid;
+    if (seenTid[k]) return;
+    seenTid[k] = 1;
+    var src = srcMap[i.src];
+    if (!src) return;
+    extra.push(
+      fetchJSON(buildURL(src, 1, null, i.tid), src.headers)
+        .then(function (j) { return flatten(j, i.src); })
+        .catch(function () { return []; })
+    );
+  });
+  if (!extra.length) return;
+
+  var ex = await Promise.all(extra);
+  var more = got.slice();
+  ex.forEach(function (a) { more = more.concat(a); });
+  recData = buildShelves(dedupeItems(more));
+  recTime = Date.now();
+  renderRec(recData);
+}
+
+function buildShelves(list) {
+  var shelves = [];
+  if (!list.length) return shelves;
+
+  var scored = list.map(function (i) { return { i: i, s: hotScore(i) }; });
+  var hot = scored.slice().sort(function (a, b) { return b.s - a.s; })
+                   .map(function (x) { return x.i; }).slice(0, 20);
+  shelves.push({ key: 'hot', title: '今日热播', sub: '综合榜', list: hot });
+
+  var fresh = list.slice().sort(function (a, b) { return tsOf(b.time) - tsOf(a.time); }).slice(0, 20);
+  if (tsOf(fresh[0] && fresh[0].time)) {
+    shelves.push({ key: 'new', title: '新上线', sub: '刚更新', list: fresh });
+  }
+
+  var groups = {};
+  scored.forEach(function (x) {
+    var c = classify(x.i.cat);
+    (groups[c] = groups[c] || []).push(x);
+  });
+  ['电影', '剧集', '综艺', '动漫'].forEach(function (c) {
+    var arr = groups[c];
+    if (!arr || arr.length < 4) return;
+    arr.sort(function (a, b) { return b.s - a.s; });
+    shelves.push({
+      key: c, title: c, sub: arr.length + ' 部',
+      list: arr.map(function (x) { return x.i; }).slice(0, 20)
+    });
+  });
+  return shelves;
+}
+
+function renderRec(shelves) {
+  var box = $('rec');
+  box.innerHTML = '';
+  if (!shelves.length) {
+    box.innerHTML = '<div class="ph">没拉到榜单数据，换个时间再试</div>';
+    return;
+  }
+  shelves.forEach(function (sh) {
+    var sec = document.createElement('section');
+    sec.className = 'shelf';
+
+    var hd = document.createElement('div');
+    hd.className = 'shelfhd';
+    hd.innerHTML = '<b>' + esc(sh.title) + '</b><span>' + esc(sh.sub) + '</span>';
+    sec.appendChild(hd);
+
+    var row = document.createElement('div');
+    row.className = 'shelfrow';
+    sh.list.forEach(function (it, idx) {
+      var c = document.createElement('div');
+      c.className = 'rcard';
+      var rank = (sh.key === 'hot' && idx < 3)
+        ? '<span class="rank rk' + (idx + 1) + '">' + (idx + 1) + '</span>' : '';
+      c.innerHTML =
+        '<div class="rposter">' +
+          (it.poster ? '<img src="' + esc(it.poster) + '" loading="lazy" onerror="this.style.display=\'none\'">' : '') +
+          rank +
+          (it.remark ? '<span class="rtag">' + esc(it.remark) + '</span>' : '') +
+        '</div>' +
+        '<div class="rname">' + esc(it.title) + '</div>';
+      c.onclick = function () { openPlayer(it); };
+      row.appendChild(c);
+    });
+    sec.appendChild(row);
+    box.appendChild(sec);
+  });
+}
+
+$('segrec').onclick = function () { switchTab('rec'); };
+$('seglib').onclick = function () { switchTab('lib'); };
+
+
+// ---------- 搜索 ----------
+let searchMode = false;
+
+function toggleSearch(force) {
+  var on = (force === undefined) ? !searchMode : force;
+  searchMode = on;
+  $('searchwrap').classList.toggle('on', on);
+  $('sbtn').classList.toggle('on', on);
+  var bar = document.querySelector('.bar');
+  if (bar) bar.classList.toggle('searching', on);
+  if (on) {
+    setTimeout(function () { $('kw').focus(); }, 60);
+    if (!items.length) {
+      $('ph').style.display = 'block';
+      $('ph').textContent = '输入片名回车搜索';
+    }
+  } else {
+    $('kw').blur();
+    $('kw').value = '';
+    $('reslist').innerHTML = '';
+  }
+  applyLayout();
+}
+
+async function doSearch() {
+  const kw = $('kw').value.trim();
+  if (!kw) { $('kw').focus(); return; }
+
+  const targets = activeSource ? sources.filter(s => s.id === activeSource) : sources;
+  $('reslist').innerHTML = '';
+  $('ph').style.display = 'block';
+  $('ph').textContent = '正在搜索「' + kw + '」…';
+
+  let fails = 0;
+  const res = await Promise.allSettled(targets.map(async s => {
+    try {
+      const j = await fetchJSON(buildURL(s, 1, kw), s.headers);
+      return flatten(j, s.id);
+    } catch (e) {
+      fails++;
+      throw e;
+    }
+  }));
+
+  let got = [];
+  res.forEach(r => { if (r.status === 'fulfilled') got = got.concat(r.value); });
+
+  // 去重
+  const seen = new Set();
+  got = got.filter(i => {
+    const k = i.title + '|' + (i.year || '');
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+
+  // 有的接口会把整库都吐回来，只保留标题里真含关键词的
+  const hit = got.filter(i => i.title.indexOf(kw) >= 0);
+  const list = hit.length ? hit : got;
+
+  if (!list.length) {
+    $('ph').style.display = 'block';
+    $('ph').textContent = '没搜到「' + kw + '」' + (fails ? '（' + fails + ' 个源请求失败）' : '');
+  } else {
+    $('ph').style.display = 'none';
+  }
+  renderResults(list);
+}
+
+function renderResults(list) {
+  const box = $('reslist');
+  box.innerHTML = '';
+  list.forEach(it => {
+    const d = document.createElement('div');
+    d.className = 'row';
+    const sub = [it.year, it.cat].filter(Boolean).join(' · ');
+    d.innerHTML =
+      '<div class="th">' +
+        (it.poster ? '<img src="' + esc(it.poster) + '" loading="lazy" onerror="this.style.display=\'none\'">' : '') +
+      '</div>' +
+      '<div class="meta">' +
+        '<div class="t">' + esc(it.title) + '</div>' +
+        '<div class="s">' + esc(sub) + (sub ? ' · ' : '') + it.eps.length + ' 集</div>' +
+        (it.remark ? '<div class="r">' + esc(it.remark) + '</div>' : '') +
+      '</div>';
+    d.onclick = () => openPlayer(it);
+    box.appendChild(d);
+  });
+}
+
+$('sbtn').onclick = () => toggleSearch();
+$('srchback').onclick = () => toggleSearch(false);
+$('dlbtn').onclick = () => { location.href = 'install.html'; };
+$('gobtn').onclick = () => { doSearch(); $('kw').blur(); };
+$('kw').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); doSearch(); $('kw').blur(); }
+});
+
+// ---------- 播放 ----------
+var curLines = [], curLine = 0, lineMs = [], probed = false;
+
+function openPlayer(item) {
+  current = item;
+  curLines = (item.lines && item.lines.length) ? item.lines : [item.eps];
+  curLine = 0;
+  currentEp = 0;
+  lineMs = [];
+  probed = false;
+  $('ptitle').textContent = item.title;
+  renderLines();
+  renderEps(curLines[0], 0);
+  $('player').classList.add('on');
+  play(0);
+  // 延后一点再测速，避免和首片预取抢服务器到 CDN 的带宽
+  setTimeout(probeLines, 1500);
+}
+
+function renderLines() {
+  var box = $('linebox');
+  box.innerHTML = '';
+  if (curLines.length < 2) { box.style.display = 'none'; return; }
+  box.style.display = 'flex';
+
+  var best = -1, bestMs = 1e9;
+  lineMs.forEach(function (ms, i) { if (ms > 0 && ms < bestMs) { bestMs = ms; best = i; } });
+
+  curLines.forEach(function (eps, i) {
+    var b = document.createElement('button');
+    b.className = 'linebtn' + (i === curLine ? ' on' : '');
+    var txt = '线路' + (i + 1);
+    var ms = lineMs[i];
+    var tail = '';
+    if (ms === undefined) tail = '<span class="ms">测速中</span>';
+    else if (ms === 0) tail = '<span class="ms">超时</span>';
+    else tail = (i === best ? '<span class="fast">⚡' : '<span class="ms">') + ms + 'ms</span>';
+    b.innerHTML = esc(txt) + tail;
+    b.onclick = function () { switchLine(i); };
+    box.appendChild(b);
+  });
+}
+
+function probeLines() {
+  lineMs = curLines.map(function () { return undefined; });
+  probed = true;
+  curLines.forEach(function (eps, i) {
+    var first = eps && eps[0] ? eps[0].url : '';
+    if (!first) { lineMs[i] = 0; renderLines(); return; }
+    fetch('/speed?u=' + encodeURIComponent(first), { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        lineMs[i] = d && d.ok ? d.ms : 0;
+        renderLines();
+        autoPickFastest();
+      })
+      .catch(function () { lineMs[i] = 0; renderLines(); });
+  });
+  renderLines();
+}
+
+function autoPickFastest() {
+  var best = -1, bestMs = 1e9;
+  lineMs.forEach(function (ms, i) { if (ms > 0 && ms < bestMs) { bestMs = ms; best = i; } });
+  if (best < 0 || best === curLine) return;
+  // 已经在看了就别打断，只有开播前 15 秒内才自动切
+  var v = $('video');
+  if (v && v.currentTime > 15) return;
+  switchLine(best, true);
+}
+
+function switchLine(i, auto) {
+  if (i === curLine || !curLines[i]) return;
+  curLine = i;
+  playErr('');
+  renderLines();
+  renderEps(curLines[i], currentEp);
+  play(currentEp);
+}
+
+
+
+function renderEps(eps, idx) {
+  const box = $('epgrid');
+  box.innerHTML = '';
+  eps.forEach((e, i) => {
+    const d = document.createElement('div');
+    d.className = 'ep' + (i === idx ? ' on' : '');
+    d.textContent = e.name;
+    d.onclick = () => { renderEps(eps, i); play(i); };
+    box.appendChild(d);
+  });
+}
+
+// 桌面 Chrome/Edge/Firefox 都不支持原生 HLS（只有 Safari 支持），
+// 必须挂 hls.js 用 MSE 播。hls.min.js 是本地托管的，不依赖外网 CDN。
+let hls = null, hlsLoading = false, hlsQueue = [];
+
+function loadHlsLib(cb) {
+  if (window.Hls) { cb(); return; }
+  hlsQueue.push(cb);
+  if (hlsLoading) return;
+  hlsLoading = true;
+  var sc = document.createElement('script');
+  sc.src = 'hls.min.js';
+  sc.onload = function () {
+    hlsLoading = false;
+    var q = hlsQueue; hlsQueue = [];
+    for (var i = 0; i < q.length; i++) q[i]();
+  };
+  sc.onerror = function () {
+    hlsLoading = false;
+    hlsQueue = [];
+    playErr('播放内核加载失败，刷新一下页面再试');
+  };
+  document.head.appendChild(sc);
+}
+
+function stopHls() {
+  if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
+}
+
+function playErr(msg) {
+  var el = $('perr');
+  if (!msg) { el.className = 'perr'; el.textContent = ''; return; }
+  el.textContent = msg;
+  el.className = 'perr on';
+}
+
+function playUrl(url) {
+  var v = $('video');
+  playToken++;
+  stopHls();
+  playErr('');
+  try { v.pause(); } catch (e) {}
+  v.removeAttribute('src');
+  try { v.load(); } catch (e) {}
+
+  var isHls = /\.m3u8(\?|#|$)/i.test(url);
+  // 这些源的分片是「JPEG 外壳 + 真 TS」，浏览器直接拉会当成图片，
+  // 所以 m3u8 一律走服务端代理：/hls 改写清单，/seg 剥掉外壳再吐 TS。
+  var playSrc = isHls ? ('/hls?url=' + encodeURIComponent(url)) : url;
+
+  if (!isHls) {
+    v.src = playSrc;
+    v.play().catch(function () {});
+    return;
+  }
+
+  // Chromium 的 canPlayType 对 apple.mpegurl 有时会返回 "maybe"，
+  // 拿它当判据会把 Edge/Chrome 误判成"原生支持"，结果塞个 m3u8 给 video 就黑屏。
+  // 只认 Safari。
+  var isSafari = /^((?!chrome|android|crios|fxios|edg|opr).)*safari/i.test(navigator.userAgent);
+  var nativeOk = isSafari && !!v.canPlayType('application/vnd.apple.mpegurl');
+
+  if (nativeOk) {
+    // iOS / macOS Safari：原生播放器没法自定义 loader，只能走服务端剥壳
+    v.src = playSrc;
+    v.play().catch(function () {});
+    // 兜底：3.5 秒还停在 0:00 就说明原生没吃下来，切 hls.js 再试
+    var tk = playToken;
+    setTimeout(function () {
+      if (tk !== playToken) return;
+      if (!v.currentTime && v.readyState < 2) startHlsProxy(url);
+    }, 3500);
+  } else if (USE_SERVER_PROXY) {
+    // 桌面走服务端的剥壳代理：tsb3.bdzybf22.com 是海外节点，
+    // 国内直连又慢又不稳，服务器（广州）回源反而更稳
+    startHlsProxy(url);
+  } else {
+    // 备用：前端剥壳直连 CDN（流量走用户带宽），改了开关才走这条
+    startHlsDirect(url);
+  }
+}
+
+var playToken = 0;
+
+// 是否让服务器代拉视频。true = 走 /hls 服务端剥壳；false = 前端剥壳直连 CDN
+var USE_SERVER_PROXY = true;
+
+var StripLoaderClass = null;
+
+// 找 TS 起点：前若干字节是 JPEG 头，后面是 188 字节一包的 TS
+function findTsStart(u8) {
+  var n = Math.min(u8.length, 8192);
+  for (var i = 0; i < n; i++) {
+    if (u8[i] !== 0x47) continue;
+    if (i + 564 < u8.length && u8[i + 188] === 0x47 &&
+        u8[i + 376] === 0x47 && u8[i + 564] === 0x47) {
+      return i;
+    }
+  }
+  return 0;
+}
+
+// 自定义 hls.js loader：分片直连 CDN，拿回 ArrayBuffer 后当场剥壳再交给 MSE。
+// 好处是视频流量走用户自己的带宽，服务器只发一个几十 KB 的页面。
+function makeStripLoaderClass(Hls) {
+  if (StripLoaderClass) return StripLoaderClass;
+
+  function StripLoader(config) {
+    this.config = config || {};
+    this.ctrl = null;
+    this.dead = false;
+  }
+  StripLoader.prototype.destroy = function () { this.abort(); };
+  // hls.js 偶尔会问这两个可选方法，给个空实现免得它拿到 undefined
+  StripLoader.prototype.getResponseHeader = function () { return null; };
+  StripLoader.prototype.getCacheAge = function () { return null; };
+  StripLoader.prototype.abort = function () {
+    this.dead = true;
+    if (this.ctrl) { try { this.ctrl.abort(); } catch (e) {} }
+  };
+  StripLoader.prototype.load = function (context, config, callbacks) {
+    var self = this;
+    var url = context.url;
+    var wantBuf = context.responseType === 'arraybuffer';
+    var t0 = Date.now();
+    var stats = { aborted: false, loaded: 0, retry: 0, total: 0,
+                  trequest: t0, tfirst: t0, tload: t0 };
+
+    this.dead = false;
+    if (typeof AbortController !== 'undefined') {
+      this.ctrl = new AbortController();
+    }
+    var opt = { cache: 'no-store', credentials: 'omit' };
+    if (this.ctrl) opt.signal = this.ctrl.signal;
+
+    fetch(url, opt).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      stats.tfirst = Date.now();
+      return wantBuf ? r.arrayBuffer() : r.text();
+    }).then(function (data) {
+      if (self.dead) return;
+      stats.tload = Date.now();
+      if (wantBuf) {
+        var u8 = new Uint8Array(data);
+        if (u8.length > 4 && u8[0] === 0xFF && u8[1] === 0xD8) {
+          var off = findTsStart(u8);
+          if (off > 0) data = data.slice(off);
+        }
+        stats.loaded = data.byteLength;
+        stats.total = data.byteLength;
+      }
+      callbacks.onSuccess({ url: url, data: data }, stats, context, null);
+    }).catch(function (err) {
+      if (self.dead) return;
+      callbacks.onError({ code: 0, text: (err && err.message) || 'network' },
+                        context, null, stats);
+    });
+  };
+
+  StripLoaderClass = StripLoader;
+  return StripLoader;
+}
+
+// 桌面：直连 CDN + 前端剥壳
+function startHlsDirect(url) {
+  var v = $('video');
+  stopHls();
+  loadHlsLib(function () {
+    if (!(window.Hls && Hls.isSupported())) { startHlsProxy(url); return; }
+
+    var Loader = makeStripLoaderClass(Hls);
+    try {
+      hls = new Hls({ loader: Loader, enableWorker: true,
+                      maxBufferLength: 30, backBufferLength: 30 });
+    } catch (e) { startHlsProxy(url); return; }
+
+    var fellBack = false;
+    hls.on(Hls.Events.ERROR, function (evt, data) {
+      if (!data || !data.fatal) return;
+      // CDN 不给跨域头就走不通，这时退回服务端代理
+      if (data.type === Hls.ErrorTypes.NETWORK_ERROR && !fellBack) {
+        fellBack = true;
+        startHlsProxy(url);
+        return;
+      }
+      playErr('这条线路播不了（分片被拦或格式不支持），换一集试试');
+    });
+    hls.loadSource(url);
+    hls.attachMedia(v);
+    v.play().catch(function () {});
+  });
+}
+
+// Safari 原生 / 兜底：走服务端 /hls 剥壳
+function startHlsProxy(url) {
+  var v = $('video');
+  stopHls();
+  var src = '/hls?url=' + encodeURIComponent(url);
+  loadHlsLib(function () {
+    if (!(window.Hls && Hls.isSupported())) {
+      v.src = src;
+      v.play().catch(function () {});
+      return;
+    }
+    try {
+      hls = new Hls({ enableWorker: true, maxBufferLength: 30, backBufferLength: 30 });
+    } catch (e) {
+      v.src = src;
+      v.play().catch(function () {});
+      return;
+    }
+    hls.on(Hls.Events.ERROR, function (evt, data) {
+      if (!data || !data.fatal) return;
+      if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+        try { hls.startLoad(); return; } catch (e) {}
+      }
+      playErr('这条线路播不了（分片被拦或格式不支持），换一集试试');
+    });
+    hls.loadSource(src);
+    hls.attachMedia(v);
+    v.play().catch(function () {});
+  });
+}
+
+function play(i) {
+  if (!curLines[curLine] || !curLines[curLine][i]) return;
+  currentEp = i;
+  playUrl(curLines[curLine][i].url);
+  if (typeof reportHistory === 'function') reportHistory();
+}
+
+$('close').onclick = () => {
+  stopHls();
+  $('video').pause(); $('video').removeAttribute('src'); $('video').load();
+  playErr('');
+  $('player').classList.remove('on');
+};
+
+// ---------- 投屏 ----------
+// 三条路，按浏览器能力择优：
+//   1. Remote Playback API（Chrome/Edge 的 Cast、部分安卓浏览器）
+//   2. WebKit 的 AirPlay 选择器（iOS Safari / macOS）
+//   3. 服务端 DLNA（只在本机跑、且电视同网段时可用）
+function currentMediaURL() {
+  if (!curLines[curLine] || !curLines[curLine][currentEp]) return '';
+  return curLines[curLine][currentEp].url;
+}
+
+async function castFlow() {
+  const v = $('video');
+  if (v.remote && typeof v.remote.prompt === 'function') {
+    try { await v.remote.prompt(); return; } catch (e) { /* 用户取消 */ }
+  }
+  if (typeof v.webkitShowPlaybackTargetPicker === 'function') {
+    v.webkitShowPlaybackTargetPicker();
+    return;
+  }
+  openCastSheet();
+}
+
+async function openCastSheet() {
+  $('castsheet').classList.add('on');
+  $('castlist').innerHTML = '';
+  $('casttip').textContent = '正在搜索局域网里的电视…';
+  try {
+    const r = await fetch('/dlna/devices', { cache: 'no-store' });
+    const d = await r.json();
+    const devs = d.devices || [];
+    if (!devs.length) {
+      $('casttip').innerHTML =
+        '没发现可投的设备。<br>' +
+        'DLNA 只能扫到和<b>服务器同一局域网</b>的电视。当前服务器在云端，' +
+        '扫不到你家里的设备 —— 这是网络决定的，不是坏了。<br><br>' +
+        'iPhone 用 AirPlay：点播放器右上角的投屏图标，或在控制中心点「屏幕镜像」。';
+      return;
+    }
+    $('casttip').textContent = '点选设备开始播放';
+    devs.forEach(dv => {
+      const el = document.createElement('div');
+      el.className = 'dev';
+      el.innerHTML = '<div><div class="nm">' + esc(dv.name) + '</div>' +
+        (dv.model ? '<div class="md">' + esc(dv.model) + '</div>' : '') + '</div>';
+      el.onclick = () => doCast(dv.control);
+      $('castlist').appendChild(el);
+    });
+  } catch (e) {
+    $('casttip').textContent = '搜索失败：' + e.message;
+  }
+}
+
+async function doCast(control) {
+  const media = currentMediaURL();
+  if (!media) { $('casttip').textContent = '没有可投的播放地址'; return; }
+  $('casttip').textContent = '正在推送到设备…';
+  const body = 'control=' + encodeURIComponent(control) + '&url=' + encodeURIComponent(media);
+  try {
+    const r = await fetch('/dlna/cast', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body
+    });
+    const d = await r.json();
+    if (d.ok) {
+      $('castsheet').classList.remove('on');
+      $('video').pause();
+    } else {
+      $('casttip').textContent = '推送失败：' + (d.error || '设备拒绝了（很多电视不认 m3u8/HLS）');
+    }
+  } catch (e) {
+    $('casttip').textContent = '推送失败：' + e.message;
+  }
+}
+
+$('castbtn').onclick = castFlow;
+$('castclose').onclick = () => $('castsheet').classList.remove('on');
+$('castsheet').onclick = (e) => { if (e.target === $('castsheet')) $('castsheet').classList.remove('on'); };
+
+// ---------- 账号（只用来记播放历史） ----------
+var me = null;
+
+function loadMe() {
+  fetch('/api/me', { cache: 'no-store' })
+    .then(function (r) { return r.json(); })
+    .then(function (d) { me = d.user || null; })
+    .catch(function () { me = null; });
+}
+
+// 播放时上报，同一部片一天只留一条，服务端会更新集数
+var lastReport = 0;
+function reportHistory() {
+  if (!me) return;
+  var now = Date.now();
+  if (now - lastReport < 4000) return;
+  lastReport = now;
+  var eps = curLines[curLine];
+  var e = eps && eps[currentEp];
+  if (!e || !current) return;
+  fetch('/api/history', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title: current.title,
+      src: (current.src || ''),
+      ep: e.name,
+      epi: currentEp,
+      url: e.url,
+      cover: current.poster || ''
+    })
+  }).catch(function () {});
+}
+
+// 桌面上鼠标滚轮直接横滑榜单（触屏不受影响）
+document.addEventListener('wheel', function (e) {
+  if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  var el = e.target;
+  while (el && el !== document.body) {
+    if (el.className && String(el.className).indexOf('shelfrow') >= 0) {
+      if (el.scrollWidth > el.clientWidth) {
+        el.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+      return;
+    }
+    el = el.parentNode;
+  }
+}, { passive: false });
+
+boot();
+</script>
+</body>
+</html>
