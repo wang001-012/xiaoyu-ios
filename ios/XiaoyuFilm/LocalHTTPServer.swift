@@ -221,15 +221,16 @@ final class LocalHTTPServer {
         var rel = path
         if rel.isEmpty || rel == "/" { rel = "/index/tuijian.html" }
 
-        var full = root + rel
+        let full = root + rel
         if !FileManager.default.fileExists(atPath: full) {
             if rel.hasSuffix(".html") {
-                // 历史/我的/登录这些页 iOS 版没有，回推荐页，避免白屏
-                full = root + "/index/tuijian.html"
+                // 没这个页面：必须用 302 跳走，不能直接回页面内容，
+                // 否则浏览器地址栏还停在旧路径，页面里的相对资源会全部 404（裸 HTML）。
+                redirect("/index/tuijian.html", conn)
             } else {
                 sendText("404", 404, conn)
-                return
             }
+            return
         }
         guard let data = FileManager.default.contents(atPath: full) else {
             sendText("404", 404, conn)
