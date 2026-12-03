@@ -261,6 +261,16 @@ final class LocalHTTPServer {
             handleSpeed(req, conn)
             return
         }
+        // 播放页有投屏面板，本地版没有 DLNA 服务端，回空列表让它显示正常的提示，
+        // 而不是 json 解析失败报「搜索失败」
+        if path == "/dlna/devices" {
+            sendJSON(["ok": true, "devices": []], conn)
+            return
+        }
+        if path == "/dlna/cast" {
+            sendJSON(["ok": false, "error": "本地版直接播放，投屏请用系统 AirPlay"], conn)
+            return
+        }
         if path.hasPrefix("/api/") {
             handleAPI(req, conn)
             return
