@@ -277,7 +277,7 @@ final class AppDatabase {
 
     func historyDays(uid: Int) -> [[String: Any]] {
         let rows = self.rows("""
-            SELECT title,src,ep,epi,cover,ts,day,epurl FROM history
+            SELECT id,title,src,ep,epi,cover,ts,day,epurl FROM history
             WHERE uid=? ORDER BY ts DESC LIMIT 300
             """, [uid])
         var days: [[String: Any]] = []
@@ -299,11 +299,15 @@ final class AppDatabase {
                 "ts": r["ts"] ?? 0,
                 "epurl": r["epurl"] ?? "",
             ]
-            m["id"] = r["ts"] ?? 0
+            m["id"] = r["id"] ?? 0
             items!.append(m)
             days[index[day]!]["items"] = items!
         }
         return days
+    }
+
+    func deleteHistory(uid: Int, id: Int) {
+        exec("DELETE FROM history WHERE uid=? AND id=?", [uid, id])
     }
 
     func clearHistory(uid: Int) {
