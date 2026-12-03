@@ -153,8 +153,12 @@ final class SiteSchemeHandler: NSObject, WKURLSchemeHandler {
                 self.sendJSON(["ok": false, "error": "empty"], for: task)
                 return
             }
-            let mime = (resp as? HTTPURLResponse)?
-                .value(forHTTPHeaderField: "Content-Type") ?? "application/json; charset=utf-8"
+            // iOS 12 没有 value(forHTTPHeaderField:)，只能走 allHeaderFields
+            var mime = "application/json; charset=utf-8"
+            if let h = (resp as? HTTPURLResponse)?.allHeaderFields as? [String: Any],
+               let ct = h["Content-Type"] as? String, !ct.isEmpty {
+                mime = ct
+            }
             self.send(data: data, mime: mime, for: task)
         }.resume()
     }
