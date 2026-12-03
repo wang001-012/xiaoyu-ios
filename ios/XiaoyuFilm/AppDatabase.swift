@@ -94,6 +94,22 @@ final class AppDatabase {
     @discardableResult
     func exec(_ sql: String, _ args: [Any?]) -> Bool {
         guard let db = db else { return false }
+
+        // 不带参数 = 建表脚本，可能含多条语句。
+        // 注意：sqlite3_prepare_v2 只编译第一条，"CREATE users; CREATE sessions; ..."
+        // 里后面的表会被整段丢掉 —— 之前 sessions / history / progress / favs / kv
+        // 全都建不出来，于是登录成功却存不住会话，/api/me 永远是未登录。
+        // 这里改用 sqlite3_exec，逐条执行。
+        if args.isEmpty {
+            var errMsg: UnsafeMutablePointer<Int8>? = nil
+            let rc = sqlite3_exec(db, sql, nil, nil, &errMsg)
+            if rc != SQLITE_OK {
+                if let e = errMsg { sqlite3_free(e) }
+                return false
+            }
+            return true
+        }
+
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return false }
         defer { sqlite3_finalize(stmt) }
