@@ -17,10 +17,6 @@ on:
         description: "unsigned（出未签名包，自己签）/ ad-hoc（用仓库证书签）/ enterprise"
         required: false
         default: unsigned
-  push:
-    paths:
-      - "ios/**"
-      - "小宇影视离线版.html"
 
 env:
   BUNDLE_ID: app.coyote3037.pomegranate5963
@@ -28,7 +24,7 @@ env:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -39,7 +35,7 @@ jobs:
       - name: 编译（未签名）
         if: ${{ github.event.inputs.method == '' || github.event.inputs.method == 'unsigned' }}
         run: |
-          set -e
+          set -euo pipefail
           cd ios
           # 站点文件已经在 XiaoyuFilm/site/ 里，页面运行时自己连源站
           ls XiaoyuFilm/site/index | head -8
