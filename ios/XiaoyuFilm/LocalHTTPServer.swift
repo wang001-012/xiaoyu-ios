@@ -40,6 +40,9 @@ final class LocalHTTPServer {
 
     /// 异步启动，ready 后回调（不阻塞主线程，避免启动阶段被系统 watchdog 杀掉）
     func start(_ done: @escaping (Bool) -> Void) {
+        // 上次登录的账号：App 重启后照样是登录态
+        if let s = db.getKV("last_uid"), let v = Int(s), v > 0 { stickyUID = v }
+
         let params = NWParameters.tcp
         params.allowLocalEndpointReuse = true
 
@@ -384,6 +387,10 @@ final class LocalHTTPServer {
     private let db = AppDatabase.shared
     private let cookieName = "fp_user"
 
+    // 最近登录的账号（本地单机「记住我」，也用于令牌链路异常时兜底）
+    private let uidLock = NSLock()
+    private var stickyUID: Int = 0
+
     // 最近请求记录（内存环形缓冲，用于 /__diag 自查，不落盘）
     private let logLock = NSLock()
     private var recent: [String] = []
@@ -404,8 +411,26 @@ final class LocalHTTPServer {
 
     private func currentUID(_ req: Request) -> Int? {
         let token = currentToken(req)
-        if token.isEmpty { return nil }
-        return db.sessionUser(token)
+        if !token.isEmpty, let uid = db.sessionUser(token) { return uid }
+        // 令牌没带 / 没存住 / 已过期时，回落到「这台设备最近登录的账号」。
+        // 本地版只有一个使用者在用，等价于「记住我」，让登录态不依赖任何前端传参。
+        return stickyUser()
+    }
+
+    private func stickyUser() -> Int? {
+        uidLock.lock()
+        let v = stickyUID
+        uidLock.unlock()
+        guard v > 0, db.user(v) != nil else { return nil }
+        return v
+    }
+
+    private func setSticky(_ uid: Int) {
+        uidLock.lock()
+        stickyUID = uid
+        uidLock.unlock()
+        db.setKV("last_uid", String(uid))
+        note("sticky uid -> \(uid)")
     }
 
     /// 三种来源都认：X-Fp-Token 头（页面脚本注入，最可靠）、
@@ -508,6 +533,7 @@ final class LocalHTTPServer {
                 sendJSON(["ok": false, "msg": msg], conn); return
             }
             let token = db.newSession(uid: r.0 ?? 0)
+            setSticky(r.0 ?? 0)
             var payload: [String: Any] = ["ok": true, "token": token]
             if let u = db.user(r.0 ?? 0) { payload["user"] = u }
             sendJSON(payload, conn, extra: cookieHeader(token))
@@ -528,6 +554,7 @@ final class LocalHTTPServer {
                 sendJSON(["ok": false, "msg": msg], conn); return
             }
             let token = db.newSession(uid: r.0 ?? 0)
+            setSticky(r.0 ?? 0)
             note("login ok: \(name) uid=\(r.0 ?? 0)")
             var payload: [String: Any] = ["ok": true, "token": token]
             if let u = db.user(r.0 ?? 0) { payload["user"] = u }
@@ -535,6 +562,7 @@ final class LocalHTTPServer {
 
         case "/api/logout":
             db.deleteSession(currentToken(req))
+            setSticky(0)
             sendJSON(["ok": true], conn, extra: cookieHeader(""))
 
         case "/api/profile":
