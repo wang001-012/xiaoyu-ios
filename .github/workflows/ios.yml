@@ -35,7 +35,7 @@ jobs:
       - name: 编译（未签名）
         if: ${{ github.event.inputs.method == '' || github.event.inputs.method == 'unsigned' }}
         run: |
-          set -e
+          set -euo pipefail
           cd ios
           # 站点文件已经在 XiaoyuFilm/site/ 里，页面运行时自己连源站
           ls XiaoyuFilm/site/index | head -8
