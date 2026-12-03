@@ -157,6 +157,7 @@
   .pfSec{font-size:11.5px;color:rgba(255,255,255,.36);letter-spacing:.4px;
         margin:18px 0 8px;padding-top:14px;border-top:1px solid rgba(255,255,255,.07)}
 </style>
+<script src="/fpapi.js?v=3"></script>
 </head>
 <body>
 
@@ -273,6 +274,7 @@
 </nav>
 
 <script>
+  var apiFetch = window.apiFetch || function (u, o) { return fetch(u, o); };
   var me = null;
   var authMode = 'login';
 
@@ -335,7 +337,7 @@
   }
 
   function loadMe() {
-    fetch('/api/me', { cache: 'no-store' })
+    apiFetch('/api/me', { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (d) { me = d.user || null; renderUser(); })
       .catch(function () { me = null; renderUser(); });
@@ -348,7 +350,7 @@
     if (pass.length < 6) { msg('密码至少 6 位'); return; }
 
     $('uBtn').disabled = true;
-    fetch('/api/' + (authMode === 'login' ? 'login' : 'register'), {
+    apiFetch('/api/' + (authMode === 'login' ? 'login' : 'register'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: name, pass: pass })
@@ -362,7 +364,7 @@
   }
 
   function logout() {
-    fetch('/api/logout', { method: 'POST' }).then(function () {
+    apiFetch('/api/logout', { method: 'POST' }).then(function () {
       me = null; renderUser();
     });
   }
@@ -381,7 +383,7 @@
   }
 
   function loadHist() {
-    fetch('/api/history', { cache: 'no-store' })
+    apiFetch('/api/history', { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (d) { renderHist(d.days || []); })
       .catch(function () {});
@@ -415,7 +417,7 @@
 
   // ---------- 追剧清单 ----------
   function loadFavs() {
-    fetch('/api/favs', { cache: 'no-store' })
+    apiFetch('/api/favs', { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (d) { renderFavs(d.list || []); })
       .catch(function () { renderFavs([]); });
@@ -522,7 +524,7 @@
 
     $('pfSave').disabled = true;
     $('pfSave').textContent = '保 存 中';
-    fetch('/api/profile', {
+    apiFetch('/api/profile', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
