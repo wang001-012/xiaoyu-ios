@@ -1,0 +1,121 @@
+# 放到仓库的 .github/workflows/ios.yml
+# 作用：在 GitHub 的 macOS 机器上编译，产出 IPA
+#
+# 两种模式：
+#   unsigned（默认）—— 不需要证书、不需要任何 Secret，产出未签名 IPA，你自己签
+#   ad-hoc / enterprise —— 用仓库 Secret 里的 p12 直接签好（需要设备型描述文件）
+#
+# BUNDLE_ID 已写成你证书里的 app.coyote3037.pomegranate5963，
+# 这样重签时 bundle id 对得上，不用再改。
+
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      method:
+        description: "unsigned（出未签名包，自己签）/ ad-hoc（用仓库证书签）/ enterprise"
+        required: false
+        default: unsigned
+  push:
+    paths:
+      - "ios/**"
+      - "小宇影视离线版.html"
+
+env:
+  BUNDLE_ID: app.coyote3037.pomegranate5963
+  APP_NAME: XiaoyuFilm
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 选择 Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app
+
+      # ---------- 未签名模式：不需要任何证书 ----------
+      - name: 编译（未签名）
+        if: ${{ github.event.inputs.method == '' || github.event.inputs.method == 'unsigned' }}
+        run: |
+          set -e
+          cd ios
+          cp -f ../小宇影视离线版.html XiaoyuFilm/offline.html
+          rm -rf build && mkdir -p build
+          xcodebuild \
+            -project XiaoyuFilm.xcodeproj \
+            -scheme XiaoyuFilm \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/$APP_NAME.xcarchive \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_ENTITLEMENTS="" \
+            archive | tail -20
+
+      - name: 打未签名 IPA
+        if: ${{ github.event.inputs.method == '' || github.event.inputs.method == 'unsigned' }}
+        run: |
+          set -e
+          cd ios/build
+          rm -rf Payload *.ipa
+          mkdir -p Payload
+          APP=$(find "$APP_NAME.xcarchive/Products/Applications" -maxdepth 1 -name "*.app" | head -1)
+          echo "找到 App: $APP"
+          cp -R "$APP" Payload/
+          rm -rf Payload/*.app/_CodeSignature Payload/*.app/embedded.mobileprovision
+          zip -qry "$APP_NAME-unsigned.ipa" Payload
+          ls -lh *.ipa
+          unzip -l "$APP_NAME-unsigned.ipa" | head -12
+
+      # ---------- 已签名模式：用仓库里的证书 ----------
+      - name: 导入签名证书
+        if: ${{ github.event.inputs.method == 'ad-hoc' || github.event.inputs.method == 'enterprise' }}
+        env:
+          P12_BASE64: ${{ secrets.P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+        run: |
+          set -e
+          echo "$P12_BASE64" | base64 --decode > /tmp/cert.p12
+          KEYCHAIN=/tmp/build.keychain-db
+          security create-keychain -p buildpass "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p buildpass "$KEYCHAIN"
+          security import /tmp/cert.p12 -k "$KEYCHAIN" -P "$P12_PASSWORD" \
+            -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: \
+            -s -k buildpass "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning "$KEYCHAIN"
+
+      - name: 安装描述文件
+        if: ${{ github.event.inputs.method == 'ad-hoc' || github.event.inputs.method == 'enterprise' }}
+        env:
+          PROFILE_BASE64: ${{ secrets.PROFILE_BASE64 }}
+        run: |
+          set -e
+          echo "$PROFILE_BASE64" | base64 --decode > /tmp/profile.mobileprovision
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          cp /tmp/profile.mobileprovision ~/Library/MobileDevice/Provisioning\ Profiles/
+
+      - name: 编译并导出（已签名）
+        if: ${{ github.event.inputs.method == 'ad-hoc' || github.event.inputs.method == 'enterprise' }}
+        env:
+          TEAM_ID: ${{ secrets.TEAM_ID }}
+          PROFILE_NAME: ${{ secrets.PROFILE_NAME }}
+        run: |
+          set -e
+          cd ios
+          chmod +x build_ipa.sh
+          ./build_ipa.sh "$TEAM_ID" "$PROFILE_NAME" "${{ github.event.inputs.method }}" "$BUNDLE_ID"
+
+      - name: 上传 IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: xiaoyu-ipa
+          path: ios/build/**/*.ipa
+          if-no-files-found: error
