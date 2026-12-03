@@ -314,7 +314,8 @@
       $('uAuth').style.display = 'none';
       $('uOut').style.display = 'block';
       $('uEdit').style.display = 'block';
-      $('uDev').style.display = 'block';
+      // 本地版所有数据就在这台设备上，没有「其它设备」可管，入口直接不显示
+      $('uDev').style.display = 'none';
       $('uAdmin').style.display = me.isAdmin ? 'block' : 'none';
       $('uFav').style.display = 'block';
       loadFavs();
