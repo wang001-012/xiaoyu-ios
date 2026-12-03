@@ -85,6 +85,12 @@ final class AppDatabase {
             k TEXT PRIMARY KEY,
             v TEXT DEFAULT ''
         );
+        CREATE TABLE IF NOT EXISTS searches(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uid INTEGER NOT NULL,
+            kw TEXT NOT NULL,
+            ts INTEGER NOT NULL
+        );
         """
         exec(sql, [])
     }
@@ -346,6 +352,35 @@ final class AppDatabase {
 
     func clearHistory(uid: Int) {
         exec("DELETE FROM history WHERE uid=?", [uid])
+    }
+
+    // MARK: - 搜索记录
+
+    func searchLog(uid: Int, kw: String) {
+        let k = kw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if k.isEmpty { return }
+        exec("DELETE FROM searches WHERE uid=? AND kw=?", [uid, k])
+        exec("INSERT INTO searches(uid,kw,ts) VALUES(?,?,?)",
+             [uid, k, Int(Date().timeIntervalSince1970)])
+        // 每人最多留 50 条，超了删最旧的
+        exec("""
+             DELETE FROM searches WHERE uid=? AND id NOT IN (
+                 SELECT id FROM searches WHERE uid=? ORDER BY ts DESC LIMIT 50
+             )
+             """, [uid, uid])
+    }
+
+    func searchList(uid: Int) -> [[String: Any]] {
+        rows("SELECT id,kw,ts FROM searches WHERE uid=? ORDER BY ts DESC LIMIT 50", [uid])
+            .map { ["id": $0["id"] ?? 0, "kw": $0["kw"] ?? "", "ts": $0["ts"] ?? 0] }
+    }
+
+    func searchDel(uid: Int, id: Int) {
+        exec("DELETE FROM searches WHERE uid=? AND id=?", [uid, id])
+    }
+
+    func searchClear(uid: Int) {
+        exec("DELETE FROM searches WHERE uid=?", [uid])
     }
 
     // MARK: - 进度
