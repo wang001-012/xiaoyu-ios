@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="小宇的影片大全">
+<title>我的 · 小宇的影片大全</title>
+<style>
+  :root{
+    --bg:#0f0f11;
+    --txt:#f5f5f7;
+    --sub:rgba(235,235,245,.55);
+    --gold:#ff6b1a;
+    --glass:rgba(255,255,255,.06);
+    --glass-hi:rgba(255,255,255,.11);
+    --line:rgba(255,255,255,.09);
+    --blur:blur(22px) saturate(180%);
+    --gutter:16px;
+  }
+  @media (min-width:760px){ :root{ --gutter:20px } }
+
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{background:var(--bg)}
+  body{margin:0;background:transparent;color:var(--txt);position:relative;
+       font:14px/1.5 -apple-system,"PingFang SC","Helvetica Neue",sans-serif;
+       padding-bottom:calc(76px + env(safe-area-inset-bottom));
+       -webkit-font-smoothing:antialiased}
+  body::before{content:'';position:fixed;top:0;right:0;bottom:0;left:0;z-index:-1;
+       pointer-events:none;
+       background:
+         radial-gradient(520px 380px at 10% 4%, rgba(255,107,26,.22), transparent 62%),
+         radial-gradient(640px 470px at 92% 12%, rgba(106,146,255,.20), transparent 64%),
+         radial-gradient(560px 500px at 45% 98%, rgba(182,120,255,.14), transparent 66%),
+         linear-gradient(180deg,#08080b 0%,#0b0b11 46%,#07070a 100%)}
+
+  .wrap{max-width:680px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) var(--gutter) 20px}
+
+  .topbar{display:flex;align-items:center;justify-content:space-between;height:40px;margin-bottom:10px}
+  .topbar b{font-size:16px;font-weight:600}
+  .back{display:flex;align-items:center;color:var(--gold);text-decoration:none;font-size:14px}
+  .back svg{width:16px;height:16px;margin-right:3px}
+  .ph40{width:60px}
+
+  .uhead{display:flex;align-items:center;padding:16px;border-radius:16px;
+       background:rgba(22,22,28,.55);border:1px solid rgba(255,255,255,.1);
+       -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
+       margin-bottom:16px}
+  .uavatar{width:52px;height:52px;border-radius:50%;margin-right:14px;flex:0 0 auto;
+       background:linear-gradient(145deg,rgba(255,107,26,.25),rgba(255,107,26,.06));
+       border:1px solid rgba(255,107,26,.28);
+       display:flex;align-items:center;justify-content:center;font-size:22px}
+  .uname{font-size:17px;font-weight:600}
+  .usub{font-size:11.5px;color:var(--sub);margin-top:4px}
+
+  .ufield{margin-bottom:10px}
+  .ufield input{display:block;width:100%;height:48px;padding:0 14px;border-radius:12px;
+       background:rgba(255,255,255,.06);border:1px solid var(--line);
+       color:#fff;font-size:16px;outline:none;
+       -webkit-appearance:none;appearance:none}
+  .ufield input:focus{border-color:rgba(255,107,26,.5);background:rgba(255,255,255,.09)}
+  .ufield input::-webkit-input-placeholder{color:rgba(255,255,255,.3)}
+
+  .ubtn{display:block;width:100%;height:48px;border:0;border-radius:12px;
+       background:rgba(255,107,26,.95);color:#181203;font-size:15px;font-weight:650;
+       letter-spacing:1px;font-family:inherit;-webkit-appearance:none;appearance:none}
+  .ubtn:active{opacity:.85}
+  .ubtn[disabled]{opacity:.55}
+  .ubtn.ghost{background:rgba(255,255,255,.07);color:rgba(255,255,255,.8);
+       border:1px solid var(--line);font-weight:500;letter-spacing:0}
+
+  .uswitch{text-align:center;font-size:13px;color:var(--gold);margin-top:14px;padding:6px}
+  .umsg{min-height:18px;font-size:12.5px;color:#ff8f8f;margin:2px 0 8px;text-align:center}
+
+  .histhead{display:flex;align-items:baseline;justify-content:space-between;margin:22px 0 10px}
+  .histhead b{font-size:15px}
+  .histhead span{font-size:11.5px;color:var(--sub)}
+  /* 历史记录收成一个入口卡片，点进去看原样列表 */
+  .histEntry{display:flex;align-items:center;padding:14px 15px;border-radius:14px;
+       background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.075);
+       margin-top:20px;cursor:pointer;text-decoration:none;color:inherit}
+  .histEntry:active{background:rgba(255,255,255,.1)}
+  .histEntry .heIcon{width:40px;height:40px;border-radius:12px;flex:0 0 auto;
+       margin-right:12px;display:flex;align-items:center;justify-content:center;
+       background:rgba(255,107,26,.14);color:var(--gold)}
+  .histEntry .heIcon svg{width:22px;height:22px}
+  .histEntry .heBody{flex:1;min-width:0}
+  .histEntry .heTitle{display:block;font-size:14.5px;font-weight:550}
+  .histEntry .heSub{display:block;font-size:11.5px;color:var(--sub);margin-top:3px}
+  .histEntry .heArrow{color:rgba(255,255,255,.35);font-size:20px;line-height:1}
+
+  /* 追剧清单：横向封面条，点封面直接回到那部片 */
+  .favhead{display:flex;align-items:baseline;justify-content:space-between;margin:22px 0 10px}
+  .favhead b{font-size:15px}
+  .favhead span{font-size:11.5px;color:var(--sub)}
+  .favRail{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 6px;
+       -webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .favRail::-webkit-scrollbar{display:none}
+  .favCard{flex:0 0 auto;width:104px;text-decoration:none;color:inherit}
+  .favCard .fcPic{position:relative;width:104px;height:148px;border-radius:13px;overflow:hidden;
+       background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.09)}
+  .favCard .fcPic img{width:100%;height:100%;object-fit:cover;display:block}
+  .favCard .fcTag{position:absolute;left:6px;bottom:6px;font-size:10px;padding:2px 6px;
+       border-radius:8px;background:rgba(0,0,0,.55);color:#ffd08a;
+       -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  .favCard .fcName{margin-top:7px;font-size:12px;line-height:1.35;
+       display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .favCard:active .fcPic{opacity:.82}
+  .favEmpty{padding:14px 15px;border-radius:14px;font-size:11.5px;color:rgba(235,235,245,.5);
+       background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.08)}
+
+  .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;
+       height:calc(56px + env(safe-area-inset-bottom));
+       padding-bottom:env(safe-area-inset-bottom);
+       display:flex;align-items:stretch;justify-content:center;
+       background:rgba(12,12,16,.72);
+       -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
+       border-top:1px solid rgba(255,255,255,.08)}
+  .tabitem{flex:1;max-width:200px;border:0;background:transparent;color:rgba(255,255,255,.45);
+       display:flex;flex-direction:column;align-items:center;justify-content:center;
+       font-size:10.5px;text-decoration:none;padding:6px 0;
+       font-family:inherit;-webkit-appearance:none;appearance:none}
+  .tabitem svg{width:22px;height:22px;margin-bottom:3px}
+  .tabitem.on{color:var(--gold)}
+
+  /* ---- 编辑资料 ---- */
+  .uEdit{display:block;width:100%;margin-top:12px;height:42px;border-radius:12px;
+        border:1px solid rgba(255,107,26,.32);background:rgba(255,107,26,.10);
+        color:var(--gold);font-size:13px;font-family:inherit;font-weight:500;
+        -webkit-appearance:none;appearance:none}
+  .uEdit:active{background:rgba(255,255,255,.11)}
+  .uavatar img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%}
+
+  .pfMask{position:fixed;top:0;right:0;bottom:0;left:0;z-index:80;
+        background:rgba(0,0,0,.62);display:none;align-items:center;justify-content:center;
+        padding:20px;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+  .pfMask.on{display:flex}
+  .pfBox{width:100%;max-width:420px;max-height:88vh;overflow-y:auto;
+        -webkit-overflow-scrolling:touch;
+        background:rgba(24,24,30,.96);border:1px solid rgba(255,255,255,.12);
+        border-radius:20px;padding:18px 18px 20px;
+        -webkit-backdrop-filter:blur(26px) saturate(160%);
+        backdrop-filter:blur(26px) saturate(160%)}
+  .pfHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+  .pfHead b{font-size:15px}
+  .pfHead button{background:none;border:0;color:rgba(255,255,255,.5);
+        font-size:13px;padding:4px;font-family:inherit}
+  .pfAvaWrap{display:flex;flex-direction:column;align-items:center;margin-bottom:16px}
+  .pfAva{width:76px;height:76px;border-radius:50%;overflow:hidden;position:relative;
+        background:linear-gradient(145deg,rgba(255,107,26,.28),rgba(255,107,26,.07));
+        border:1px solid rgba(255,107,26,.3);display:flex;align-items:center;
+        justify-content:center;font-size:30px;color:rgba(255,255,255,.6)}
+  .pfAva img{width:100%;height:100%;object-fit:cover;display:none}
+  .pfAva .plus{font-size:26px;font-weight:300}
+  .pfAvaTip{font-size:11.5px;color:rgba(255,255,255,.34);margin-top:8px}
+  .pfSec{font-size:11.5px;color:rgba(255,255,255,.36);letter-spacing:.4px;
+        margin:18px 0 8px;padding-top:14px;border-top:1px solid rgba(255,255,255,.07)}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="topbar">
+    <a class="back" href="index/tuijian.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" stroke-linejoin="round">
+        <path d="M15 5L8 12l7 7"></path>
+      </svg>
+      首页
+    </a>
+    <b>我的</b>
+    <span class="ph40"></span>
+  </div>
+
+  <div class="uhead">
+    <div class="uavatar" id="uAvatar">👤</div>
+    <div>
+      <div class="uname" id="uName">未登录</div>
+      <div class="usub" id="uSub">登录后可以保存播放记录</div>
+    </div>
+  </div>
+  <button class="uEdit" id="uEdit" style="display:none">编辑资料</button>
+  <a class="uEdit" id="uDev" href="shebei.html" style="display:none;
+     text-align:center;line-height:42px;text-decoration:none">管理登录设备</a>
+  <a class="uEdit" id="uAdmin" href="admin.html" style="display:none;
+     text-align:center;line-height:42px;text-decoration:none">管理后台 →</a>
+
+  <div id="uAuth">
+    <div class="ufield">
+      <input id="fName" placeholder="用户名" autocomplete="username"
+             autocorrect="off" autocapitalize="off">
+    </div>
+    <div class="ufield">
+      <input id="fPass" type="password" placeholder="密码（至少 6 位）"
+             autocomplete="current-password">
+    </div>
+    <div class="umsg" id="uMsg"></div>
+    <button class="ubtn" id="uBtn">登 录</button>
+    <div class="uswitch" id="uSwitch">还没有账号？注册一个</div>
+  </div>
+
+  <div id="uFav" style="display:none"></div>
+  <div id="uHist" style="display:none"></div>
+  <button class="ubtn ghost" id="uOut" style="display:none;margin-top:24px">退出登录</button>
+</div>
+
+
+<div class="pfMask" id="pfMask">
+  <div class="pfBox">
+    <div class="pfHead">
+      <b>编辑资料</b>
+      <button id="pfClose">关闭</button>
+    </div>
+
+    <div class="pfAvaWrap">
+      <div class="pfAva" id="pfAva">
+        <img id="pfAvaImg" alt="">
+        <span class="plus" id="pfAvaTxt">+</span>
+      </div>
+      <div class="pfAvaTip">点头像换一张</div>
+      <input type="file" id="pfFile" accept="image/*" style="display:none">
+    </div>
+
+    <div class="ufield"><input id="pfName" placeholder="用户名" autocorrect="off"
+           autocapitalize="off"></div>
+    <div class="ufield"><input id="pfEmail" type="email" placeholder="邮箱（选填）"
+           autocorrect="off" autocapitalize="off"></div>
+
+    <div class="pfSec">修改密码（不改就留空）</div>
+    <div class="ufield"><input id="pfOld" type="password" placeholder="当前密码"
+           autocomplete="current-password"></div>
+    <div class="ufield"><input id="pfNew" type="password" placeholder="新密码（至少 6 位）"
+           autocomplete="new-password"></div>
+
+    <div class="umsg" id="pfMsg"></div>
+    <button class="ubtn" id="pfSave">保 存</button>
+  </div>
+</div>
+
+<nav class="tabbar">
+  <a class="tabitem" href="index/tuijian.html">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+         stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.5l2.6 5.6 6.1.7-4.5 4.1 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.8l6.1-.7z"></path>
+    </svg>
+    推荐
+  </a>
+  <a class="tabitem" href="index/pianku.html">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+         stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.2" y="4.5" width="7" height="15" rx="1.4"></rect>
+      <rect x="13.8" y="4.5" width="7" height="15" rx="1.4"></rect>
+    </svg>
+    片库
+  </a>
+  <a class="tabitem" href="lishi.html">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+         stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.5"></circle>
+      <path d="M12 7.2V12l3.2 2"></path>
+    </svg>
+    历史
+  </a>
+  <a class="tabitem on" href="yonghu.html">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+         stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="8.5" r="3.6"></circle>
+      <path d="M4.5 20c1.2-3.6 4.1-5.4 7.5-5.4S18.3 16.4 19.5 20"></path>
+    </svg>
+    我的
+  </a>
+</nav>
+
+<script>
+  var me = null;
+  var authMode = 'login';
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[<>&"]/g, function (m) {
+      return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[m];
+    });
+  }
+
+  function msg(t) { $('uMsg').textContent = t || ''; }
+
+  function setMode(m) {
+    authMode = m;
+    $('uBtn').textContent = (m === 'login') ? '登 录' : '注 册';
+    $('uSwitch').textContent = (m === 'login') ? '还没有账号？注册一个' : '已有账号？直接登录';
+    msg('');
+  }
+
+  function paintAvatar(el, user) {
+    if (!el) return;
+    if (user && user.avatar) {
+      el.innerHTML = '<img src="' + user.avatar + '" alt="">';
+    } else if (user && user.name) {
+      el.textContent = user.name.slice(0, 1).toUpperCase();
+    } else {
+      el.textContent = '👤';
+    }
+  }
+
+  function renderUser() {
+    if (me) {
+      $('uName').textContent = me.name;
+      var sub = me.email ? me.email : '播放记录会按日期保存在这里';
+      $('uSub').textContent = sub;
+      paintAvatar($('uAvatar'), me);
+      $('uAuth').style.display = 'none';
+      $('uOut').style.display = 'block';
+      $('uEdit').style.display = 'block';
+      $('uDev').style.display = 'block';
+      $('uAdmin').style.display = me.isAdmin ? 'block' : 'none';
+      $('uFav').style.display = 'block';
+      loadFavs();
+      $('uHist').style.display = 'block';
+      loadHist();
+    } else {
+      $('uName').textContent = '未登录';
+      $('uSub').textContent = '登录后可以保存播放记录';
+      paintAvatar($('uAvatar'), null);
+      $('uAuth').style.display = 'block';
+      $('uOut').style.display = 'none';
+      $('uEdit').style.display = 'none';
+      $('uDev').style.display = 'none';
+      $('uAdmin').style.display = 'none';
+      $('uFav').style.display = 'none';
+      $('uFav').innerHTML = '';
+      $('uHist').style.display = 'none';
+      $('uHist').innerHTML = '';
+    }
+  }
+
+  function loadMe() {
+    fetch('/api/me', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { me = d.user || null; renderUser(); })
+      .catch(function () { me = null; renderUser(); });
+  }
+
+  function submit() {
+    var name = $('fName').value.trim();
+    var pass = $('fPass').value;
+    if (!name) { msg('请输入用户名'); return; }
+    if (pass.length < 6) { msg('密码至少 6 位'); return; }
+
+    $('uBtn').disabled = true;
+    fetch('/api/' + (authMode === 'login' ? 'login' : 'register'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name, pass: pass })
+    }).then(function (r) { return r.json(); })
+      .then(function (d) {
+        $('uBtn').disabled = false;
+        if (d.ok) { $('fPass').value = ''; loadMe(); }
+        else { msg(d.msg || '操作失败'); }
+      })
+      .catch(function () { $('uBtn').disabled = false; msg('网络错误，检查一下连接'); });
+  }
+
+  function logout() {
+    fetch('/api/logout', { method: 'POST' }).then(function () {
+      me = null; renderUser();
+    });
+  }
+
+  function fmtDay(day) {
+    var p = String(day).split('-');
+    if (p.length !== 3) return day;
+    var d = new Date(+p[0], +p[1] - 1, +p[2]);
+    var w = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()];
+    return (+p[1]) + '月' + (+p[2]) + '日 · ' + w;
+  }
+
+  function fmtTime(ts) {
+    var d = new Date(ts * 1000);
+    return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  }
+
+  function loadHist() {
+    fetch('/api/history', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { renderHist(d.days || []); })
+      .catch(function () {});
+  }
+
+  function renderHist(days) {
+    var box = $('uHist');
+    var total = 0;
+    days.forEach(function (g) { total += g.items.length; });
+
+    // 用户页只留一个入口，完整列表在 lishi.html 原样展示
+    var a = document.createElement('a');
+    a.className = 'histEntry';
+    a.href = 'lishi.html';
+    a.innerHTML =
+      '<span class="heIcon">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" ' +
+        'stroke-linecap="round" stroke-linejoin="round">' +
+        '<circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.2V12l3.2 2"></path></svg>' +
+      '</span>' +
+      '<span class="heBody">' +
+        '<span class="heTitle">播放记录</span>' +
+        '<span class="heSub">' +
+          (total ? '共 ' + total + ' 部 · 点击查看全部' : '还没有记录，去看点什么吧') +
+        '</span>' +
+      '</span>' +
+      '<span class="heArrow">›</span>';
+    box.innerHTML = '';
+    box.appendChild(a);
+  }
+
+  // ---------- 追剧清单 ----------
+  function loadFavs() {
+    fetch('/api/favs', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { renderFavs(d.list || []); })
+      .catch(function () { renderFavs([]); });
+  }
+
+  function renderFavs(list) {
+    var box = $('uFav');
+    if (!box) return;
+    if (!list.length) {
+      box.innerHTML = '<div class="favhead"><b>我的追剧</b><span>0 部</span></div>' +
+        '<div class="favEmpty">还没有收藏。播放页右上角点星标，片子就存到这里。</div>';
+      return;
+    }
+    var html = '<div class="favhead"><b>我的追剧</b><span>共 ' + list.length + ' 部</span></div>' +
+               '<div class="favRail">';
+    list.forEach(function (it) {
+      var href = it.url || ('index/tuijian.html?kw=' + encodeURIComponent(it.title || ''));
+      html += '<a class="favCard" href="' + esc(href) + '">' +
+                '<div class="fcPic">' +
+                  (it.cover ? '<img src="' + esc(it.cover) + '" alt="" loading="lazy">' : '') +
+                  (it.remark ? '<span class="fcTag">' + esc(it.remark) + '</span>' : '') +
+                '</div>' +
+                '<div class="fcName">' + esc(it.title) + '</div>' +
+              '</a>';
+    });
+    html += '</div>';
+    box.innerHTML = html;
+  }
+
+  $('uBtn').onclick = submit;
+  $('uSwitch').onclick = function () { setMode(authMode === 'login' ? 'register' : 'login'); };
+  // ---------- 编辑资料 ----------
+  var pendingAvatar = null;   // 选过新头像才会变成 data URL
+
+  function pfMsg(t) { $('pfMsg').textContent = t || ''; }
+
+  function openProfile() {
+    if (!me) return;
+    pendingAvatar = null;
+    $('pfName').value = me.name || '';
+    $('pfEmail').value = me.email || '';
+    $('pfOld').value = '';
+    $('pfNew').value = '';
+    pfMsg('');
+    if (me.avatar) {
+      $('pfAvaImg').src = me.avatar;
+      $('pfAvaImg').style.display = 'block';
+      $('pfAvaTxt').style.display = 'none';
+    } else {
+      $('pfAvaImg').style.display = 'none';
+      $('pfAvaTxt').style.display = 'block';
+    }
+    $('pfMask').classList.add('on');
+  }
+
+  function closeProfile() { $('pfMask').classList.remove('on'); }
+
+  // 头像压成 160×160 JPEG，十几 KB，直接存数据库，不占文件系统
+  function readAvatar(file) {
+    var fr = new FileReader();
+    fr.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        var s = 160;
+        var cv = document.createElement('canvas');
+        cv.width = s; cv.height = s;
+        var ctx = cv.getContext('2d');
+        var side = Math.min(img.width, img.height);
+        ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2,
+                      side, side, 0, 0, s, s);
+        pendingAvatar = cv.toDataURL('image/jpeg', 0.82);
+        $('pfAvaImg').src = pendingAvatar;
+        $('pfAvaImg').style.display = 'block';
+        $('pfAvaTxt').style.display = 'none';
+        pfMsg('');
+      };
+      img.onerror = function () { pfMsg('这张图读不出来'); };
+      img.src = fr.result;
+    };
+    fr.onerror = function () { pfMsg('读取失败'); };
+    fr.readAsDataURL(file);
+  }
+
+  function saveProfile() {
+    if (!me) return;
+    var body = {};
+    var name = $('pfName').value.trim();
+    var email = $('pfEmail').value.trim();
+    var oldPass = $('pfOld').value;
+    var newPass = $('pfNew').value;
+
+    if (!name) { pfMsg('用户名不能为空'); return; }
+    if (name !== me.name) body.name = name;
+    if (email !== (me.email || '')) body.email = email;
+    if (pendingAvatar) body.avatar = pendingAvatar;
+    if (newPass || oldPass) {
+      if (!oldPass) { pfMsg('请输入当前密码'); return; }
+      if (!newPass) { pfMsg('请输入新密码'); return; }
+      if (newPass.length < 6) { pfMsg('新密码至少 6 位'); return; }
+      body.oldPass = oldPass;
+      body.newPass = newPass;
+    }
+    if (!Object.keys(body).length) { pfMsg('没有要改的内容'); return; }
+
+    $('pfSave').disabled = true;
+    $('pfSave').textContent = '保 存 中';
+    fetch('/api/profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json(); })
+      .then(function (d) {
+        $('pfSave').disabled = false;
+        $('pfSave').textContent = '保 存';
+        if (d.ok) {
+          me = d.user;
+          renderUser();
+          closeProfile();
+          pfMsg('');
+        } else {
+          pfMsg(d.msg || '保存失败');
+        }
+      })
+      .catch(function () {
+        $('pfSave').disabled = false;
+        $('pfSave').textContent = '保 存';
+        pfMsg('网络错误');
+      });
+  }
+
+  $('uEdit').onclick = openProfile;
+  $('pfClose').onclick = closeProfile;
+  $('pfMask').onclick = function (e) { if (e.target === $('pfMask')) closeProfile(); };
+  $('pfAva').onclick = function () { $('pfFile').click(); };
+  $('pfFile').onchange = function () {
+    if (this.files && this.files[0]) readAvatar(this.files[0]);
+    this.value = '';
+  };
+  $('pfSave').onclick = saveProfile;
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeProfile();
+  });
+
+  $('uOut').onclick = logout;
+  $('fPass').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') submit();
+  });
+
+  loadMe();
+</script>
+</body>
+</html>
