@@ -472,7 +472,10 @@ final class LocalHTTPServer {
 
     private func cookieHeader(_ token: String) -> [String: String] {
         let age = token.isEmpty ? 0 : 30 * 86400
-        return ["Set-Cookie": "\(cookieName)=\(token); Path=/; Max-Age=\(age); SameSite=Lax"]
+        // 同时用响应头回传令牌：页面脚本能【同步】读到，不会像读 body 那样晚一步，
+        // 登录成功后紧接着的 /api/me 就能带上身份。
+        return ["Set-Cookie": "\(cookieName)=\(token); Path=/; Max-Age=\(age); SameSite=Lax",
+                "X-Fp-Token": token]
     }
 
     private func handleAPI(_ req: Request, _ conn: NWConnection) {
@@ -484,7 +487,8 @@ final class LocalHTTPServer {
 
         case "/api/me":
             if let uid = uid, let u = db.user(uid) {
-                sendJSON(["ok": true, "user": u, "token": currentToken(req)], conn)
+                let t = currentToken(req)
+                sendJSON(["ok": true, "user": u, "token": t], conn, extra: ["X-Fp-Token": t])
             } else {
                 sendJSON(["ok": true, "user": NSNull(), "token": ""], conn)
             }
@@ -668,69 +672,52 @@ final class LocalHTTPServer {
     private static let bridgeJS = #"""
 (function () {
   try {
+    if (window.__fpBridge) { return; }
+    window.__fpBridge = 1;
     var KEY = 'fp_token';
-    function getTok() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
-    function setTok(t) {
-      try { if (t) { localStorage.setItem(KEY, t); } else { localStorage.removeItem(KEY); } } catch (e) {}
+    var MEM = '';
+    try { MEM = localStorage.getItem(KEY) || ''; } catch (e) { MEM = ''; }
+    function gt() { return MEM; }
+    function st(t) {
+      MEM = t || '';
+      try {
+        if (MEM) { localStorage.setItem(KEY, MEM); } else { localStorage.removeItem(KEY); }
+      } catch (e) {}
     }
     var raw = window.fetch;
     if (!raw) { return; }
-
-    function withTimeout(p, ms) {
-      return new Promise(function (res, rej) {
-        var done = false;
-        var t = setTimeout(function () { if (!done) { done = true; rej(new Error('timeout')); } }, ms);
-        p.then(function (v) { if (!done) { done = true; clearTimeout(t); res(v); } },
-               function (e) { if (!done) { done = true; clearTimeout(t); rej(e); } });
-      });
-    }
-
     window.fetch = function (input, init) {
       init = init || {};
       var url = (typeof input === 'string') ? input : ((input && input.url) || '');
-      var full = (url.indexOf('http') === 0) ? url
-               : (location.origin + (url.charAt(0) === '/' ? url : '/' + url));
-      var isApi = full.indexOf(location.origin + '/api/') === 0;
-
+      var isApi = url.indexOf('/api/') === 0 || url.indexOf(location.origin + '/api/') === 0;
       if (isApi) {
         var h = null;
         try { h = new Headers(init.headers || {}); } catch (e) { h = null; }
-        var tok = getTok();
-        if (h && tok && !h.has('X-Fp-Token')) { h.set('X-Fp-Token', tok); }
+        var t = gt();
+        if (h && t && !h.has('X-Fp-Token')) { h.set('X-Fp-Token', t); }
         if (h) { init.headers = h; }
-        if (init.credentials === undefined) { init.credentials = 'same-origin'; }
       }
-
-      var p = raw.call(window, input, init);
-      if (!isApi) { return p; }
-      p = withTimeout(p, 12000);
-
-      return p.then(function (res) {
+      return raw.call(window, input, init).then(function (res) {
+        if (!isApi) { return res; }
         try {
-          var ct = (res && res.headers && res.headers.get('Content-Type')) || '';
-          if (res && ct.indexOf('json') >= 0) {
-            res.clone().json().then(function (d) {
-              if (!d) { return; }
-              if (typeof d.token === 'string' && d.token) { setTok(d.token); }
-              if (full.indexOf('/api/logout') >= 0) { setTok(''); }
-              if (d.ok === false && d.msg) { window.__fpLastError = d.msg; }
-            }).catch(function () {});
-          }
+          var nt = res.headers.get('X-Fp-Token');
+          if (nt) { st(nt); }
+          if (String(url).indexOf('/api/logout') >= 0) { st(''); }
         } catch (e) {}
         return res;
       });
     };
-
+    window.fpToken = gt;
     window.__fpDiag = function () {
       return raw.call(window, '/__diag', { cache: 'no-store' })
         .then(function (r) { return r.text(); });
     };
-
-    // 启动时同步一次会话：cookie 还有效就把令牌搬进 localStorage
     setTimeout(function () {
-      raw.call(window, '/api/me', { cache: 'no-store', headers: { 'X-Fp-Token': getTok() } })
+      var h = {};
+      if (gt()) { h['X-Fp-Token'] = gt(); }
+      raw.call(window, '/api/me', { cache: 'no-store', headers: h })
         .then(function (r) { return r.json(); })
-        .then(function (d) { if (d && typeof d.token === 'string' && d.token) { setTok(d.token); } })
+        .then(function (d) { if (d && typeof d.token === 'string' && d.token) { st(d.token); } })
         .catch(function () {});
     }, 300);
   } catch (e) {}
