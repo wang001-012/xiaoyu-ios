@@ -1,0 +1,214 @@
+{
+  "version": 2,
+  "updated": "2026-11-30",
+  "sources": [
+    {
+      "id": "bdzy",
+      "name": "百度云",
+      "base": "https://api.apibdzy.com",
+      "listPath": "/api.php/provide/vod/?ac=detail&pg={page}&wd={kw}",
+      "type": "json",
+      "enabled": true,
+      "order": 1
+    },
+    {
+      "id": "ffzy",
+      "name": "非凡资源",
+      "base": "https://ffzy.tv",
+      "listPath": "/api.php/provide/vod/?ac=detail&pg={page}&wd={kw}",
+      "type": "json",
+      "enabled": true,
+      "order": 2
+    },
+    {
+      "id": "wujin",
+      "name": "无尽资源",
+      "base": "https://api.wujinapi.com",
+      "listPath": "/api.php/provide/vod/?ac=detail&pg={page}&wd={kw}",
+      "type": "json",
+      "enabled": true,
+      "order": 3
+    },
+    {
+      "id": "zuidazy",
+      "name": "最大资源",
+      "base": "https://api.zuidapi.com",
+      "listPath": "/api.php/provide/vod/?ac=detail&pg={page}&wd={kw}",
+      "type": "json",
+      "enabled": true,
+      "order": 4
+    },
+    {
+      "id": "sdzy",
+      "name": "闪电资源",
+      "base": "https://sdzyapi.com",
+      "listPath": "/api.php/provide/vod/?ac=detail&pg={page}&wd={kw}",
+      "type": "json",
+      "enabled": true,
+      "order": 5
+    },
+    {
+      "id": "modu",
+      "name": "魔都资源",
+      "base": "https://www.mdzyapi.com",
+      "listPath": "/api.php/provide/vod/?ac=detail&pg={page}&wd={kw}",
+      "type": "json",
+      "enabled": true,
+      "order": 6
+    },
+    {
+      "id": "huya",
+      "name": "虎牙资源",
+      "base": "https://www.huyaapi.com",
+      "listPath": "/api.php/provide/vod/?ac=detail&pg={page}&wd={kw}",
+      "type": "json",
+      "enabled": true,
+      "order": 7
+    },
+    {
+      "id": "tyys",
+      "name": "天涯资源",
+      "base": "https://tyyszy.com",
+      "listPath": "/api.php/provide/vod/?ac=detail&pg={page}&wd={kw}",
+      "type": "json",
+      "enabled": true,
+      "order": 8
+    },
+    {
+      "id": "hongniu",
+      "name": "红牛资源",
+      "base": "https://www.hongniuzy2.com",
+      "listPath": "/api.php/provide/vod/?ac=detail&pg={page}&wd={kw}",
+      "type": "json",
+      "enabled": true,
+      "order": 9
+    },
+    {
+      "id": "maxhd",
+      "name": "剧集·1080P",
+      "base": "https://api.zuidapi.com",
+      "listPath": "/api.php/provide/vod/?ac=detail&pg={page}&wd={kw}&t=13",
+      "type": "json",
+      "enabled": true,
+      "order": 20
+    },
+    {
+      "id": "modujj",
+      "name": "剧集·1080P②",
+      "base": "https://www.mdzyapi.com",
+      "listPath": "/api.php/provide/vod/?ac=detail&pg={page}&wd={kw}&t=26",
+      "type": "json",
+      "enabled": true,
+      "order": 21
+    },
+    {
+      "id": "hndm",
+      "name": "动漫·超清",
+      "base": "https://www.hongniuzy2.com",
+      "listPath": "/api.php/provide/vod/?ac=detail&pg={page}&wd={kw}&t=36",
+      "type": "json",
+      "enabled": true,
+      "order": 22
+    },
+    {
+      "id": "moddm",
+      "name": "动漫·超清②",
+      "base": "https://www.mdzyapi.com",
+      "listPath": "/api.php/provide/vod/?ac=detail&pg={page}&wd={kw}&t=1",
+      "type": "json",
+      "enabled": true,
+      "order": 23
+    },
+    {
+      "id": "tyysdm",
+      "name": "动漫·超清③",
+      "base": "https://tyyszy.com",
+      "listPath": "/api.php/provide/vod/?ac=detail&pg={page}&wd={kw}&t=29",
+      "type": "json",
+      "enabled": true,
+      "order": 24
+    },
+    {
+      "id": "hnzy",
+      "name": "综艺·超清",
+      "base": "https://www.hongniuzy2.com",
+      "listPath": "/api.php/provide/vod/?ac=detail&pg={page}&wd={kw}&t=39",
+      "type": "json",
+      "enabled": true,
+      "order": 25
+    },
+    {
+      "id": "modzy",
+      "name": "综艺·超清②",
+      "base": "https://www.mdzyapi.com",
+      "listPath": "/api.php/provide/vod/?ac=detail&pg={page}&wd={kw}&t=34",
+      "type": "json",
+      "enabled": true,
+      "order": 26
+    },
+    {
+      "id": "zuidazy4k",
+      "name": "4K·电影",
+      "base": "https://api.zuidapi.com",
+      "listPath": "/api.php/provide/vod/?ac=detail&pg={page}&wd={kw}&t=62",
+      "type": "json",
+      "enabled": true,
+      "order": 30
+    },
+    {
+      "id": "sdzy4k",
+      "name": "4K·电影②",
+      "base": "https://sdzyapi.com",
+      "listPath": "/api.php/provide/vod/?ac=detail&pg={page}&wd={kw}&t=62",
+      "type": "json",
+      "enabled": true,
+      "order": 31
+    },
+    {
+      "id": "uzjyhd",
+      "name": "UZ·金鹰HD（直链m3u8）",
+      "base": "https://jyzyapi.com",
+      "listPath": "/provide/vod/from/jinyingm3u8/?ac=detail&pg={page}&wd={kw}",
+      "type": "json",
+      "enabled": true,
+      "order": 40
+    },
+    {
+      "id": "uzjy",
+      "name": "UZ·金鹰高清",
+      "base": "https://jinyingzy.com",
+      "listPath": "/api.php/provide/vod/?ac=detail&pg={page}&wd={kw}",
+      "type": "json",
+      "enabled": true,
+      "order": 41
+    },
+    {
+      "id": "uzhh",
+      "name": "UZ·豪华",
+      "base": "https://hhzyapi.com",
+      "listPath": "/api.php/provide/vod?ac=detail&pg={page}&wd={kw}",
+      "type": "json",
+      "enabled": true,
+      "order": 42
+    },
+    {
+      "id": "dytt",
+      "name": "电影天堂（已失效，留作模板）",
+      "base": "https://caiji.dyttzyapi.com",
+      "listPath": "/api.php/provide/vod/?ac=detail&pg={page}&wd={kw}",
+      "type": "json",
+      "enabled": false,
+      "order": 90
+    },
+    {
+      "id": "lzi",
+      "name": "量子资源（已失效，留作模板）",
+      "base": "https://cj.lziapi.com",
+      "listPath": "/api.php/provide/vod/?ac=detail&pg={page}&wd={kw}",
+      "type": "json",
+      "enabled": false,
+      "order": 91
+    }
+  ],
+  "uz_merged": true
+}
