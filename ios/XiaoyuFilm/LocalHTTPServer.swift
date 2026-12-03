@@ -457,6 +457,19 @@ final class LocalHTTPServer {
         return [:]
     }
 
+    /// 直接从原始字节里抠字段：即使 body 混着分块残留、编码差异导致 JSON 解析失败，
+    /// `"name":"xxx"` 这段文本本身还在，一样能拿到账号密码。
+    private func rawField(_ req: Request, _ key: String) -> String? {
+        guard let s = String(data: req.body, encoding: .utf8) else { return nil }
+        for pat in ["\"\(key)\":\"", "\"\(key)\": \""] {
+            if let r = s.range(of: pat) {
+                let rest = s[r.upperBound...]
+                if let q = rest.firstIndex(of: "\"") { return String(rest[..<q]) }
+            }
+        }
+        return nil
+    }
+
     private func cookieHeader(_ token: String) -> [String: String] {
         let age = token.isEmpty ? 0 : 30 * 86400
         return ["Set-Cookie": "\(cookieName)=\(token); Path=/; Max-Age=\(age); SameSite=Lax"]
@@ -477,8 +490,9 @@ final class LocalHTTPServer {
             }
 
         case "/api/register":
-            let name = ((body["name"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
-            let pass = (body["pass"] as? String) ?? ""
+            let name = ((body["name"] as? String) ?? rawField(req, "name") ?? "")
+                .trimmingCharacters(in: .whitespaces)
+            let pass = (body["pass"] as? String) ?? rawField(req, "pass") ?? ""
             if name.count < 2 || name.count > 20 {
                 sendJSON(["ok": false, "msg": "用户名要 2~20 个字"], conn); return
             }
@@ -495,11 +509,14 @@ final class LocalHTTPServer {
             sendJSON(payload, conn, extra: cookieHeader(token))
 
         case "/api/login":
-            let name = ((body["name"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
-            let pass = (body["pass"] as? String) ?? ""
+            let name = ((body["name"] as? String) ?? rawField(req, "name") ?? "")
+                .trimmingCharacters(in: .whitespaces)
+            let pass = (body["pass"] as? String) ?? rawField(req, "pass") ?? ""
             if name.isEmpty {
                 note("login: empty name, body=\(req.body.count)B")
-                sendJSON(["ok": false, "msg": "请输入用户名"], conn); return
+                sendJSON(["ok": false,
+                          "msg": "没收到账号内容（\(req.body.count) 字节），请退出 App 重开再试"], conn)
+                return
             }
             let r = db.login(name: name, pass: pass)
             if let msg = r.1 {
