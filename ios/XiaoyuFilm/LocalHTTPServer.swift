@@ -16,6 +16,7 @@ final class LocalHTTPServer {
 
     private(set) var port: UInt16 = 0
     private(set) var running = false
+    private(set) var lastError = ""
 
     private let queue = DispatchQueue(label: "xiaoyu.http", attributes: .concurrent)
     private var listener: NWListener?
@@ -37,32 +38,38 @@ final class LocalHTTPServer {
 
     // MARK: - 启动
 
-    /// 同步等到监听就绪，返回是否成功
-    @discardableResult
-    func start() -> Bool {
+    /// 异步启动，ready 后回调（不阻塞主线程，避免启动阶段被系统 watchdog 杀掉）
+    func start(_ done: @escaping (Bool) -> Void) {
         let params = NWParameters.tcp
         params.allowLocalEndpointReuse = true
-        params.acceptLocalOnly = true
 
         do {
-            let l = try NWListener(using: params, on: .any)
-            self.listener = l
+            listener = try NWListener(using: params, on: .any)
         } catch {
-            return false
+            done(false)
+            return
         }
 
-        let ready = DispatchSemaphore(value: 0)
+        var reported = false
+        let report: (Bool) -> Void = { ok in
+            if reported { return }
+            reported = true
+            DispatchQueue.main.async { done(ok) }
+        }
 
         listener?.stateUpdateHandler = { [weak self] state in
             guard let self = self else { return }
             switch state {
             case .ready:
                 self.port = self.listener?.port?.rawValue ?? 0
-                self.running = true
-                ready.signal()
+                self.running = self.port != 0
+                report(self.running)
             case .failed, .cancelled:
                 self.running = false
-                ready.signal()
+                self.lastError = "listener \(state)"
+                report(false)
+            case .waiting(let err):
+                self.lastError = err.localizedDescription
             default:
                 break
             }
@@ -71,9 +78,6 @@ final class LocalHTTPServer {
             self?.accept(conn)
         }
         listener?.start(queue: queue)
-
-        _ = ready.wait(timeout: .now() + 4)
-        return port != 0
     }
 
     var isAlive: Bool { running && port != 0 }
