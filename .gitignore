@@ -1,0 +1,4 @@
+ios/build/
+ios/secrets.txt
+ios/__pycache__/
+*.pyc
