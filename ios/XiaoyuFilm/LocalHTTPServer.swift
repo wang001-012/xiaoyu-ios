@@ -306,28 +306,200 @@ final class LocalHTTPServer {
         }.resume()
     }
 
-    // MARK: - 本地接口
+    // MARK: - 本地接口（与 serve.py 对齐）
+
+    private let db = AppDatabase.shared
+    private let cookieName = "fp_user"
+
+    private func currentUID(_ req: Request) -> Int? {
+        guard let raw = req.headers["cookie"] else { return nil }
+        for part in raw.components(separatedBy: ";") {
+            let kv = part.trimmingCharacters(in: .whitespaces).components(separatedBy: "=")
+            if kv.count >= 2, kv[0] == cookieName {
+                return db.sessionUser(kv[1])
+            }
+        }
+        return nil
+    }
+
+    private func currentToken(_ req: Request) -> String {
+        guard let raw = req.headers["cookie"] else { return "" }
+        for part in raw.components(separatedBy: ";") {
+            let kv = part.trimmingCharacters(in: .whitespaces).components(separatedBy: "=")
+            if kv.count >= 2, kv[0] == cookieName { return kv[1] }
+        }
+        return ""
+    }
+
+    private func jsonBody(_ req: Request) -> [String: Any] {
+        guard !req.body.isEmpty,
+              let obj = try? JSONSerialization.jsonObject(with: req.body, options: []),
+              let d = obj as? [String: Any] else { return [:] }
+        return d
+    }
+
+    private func cookieHeader(_ token: String) -> [String: String] {
+        let age = token.isEmpty ? 0 : 30 * 86400
+        return ["Set-Cookie": "\(cookieName)=\(token); Path=/; Max-Age=\(age); SameSite=Lax"]
+    }
 
     private func handleAPI(_ req: Request, _ conn: NWConnection) {
-        switch req.path {
+        let uid = currentUID(req)
+        let path = req.path
+        let body = jsonBody(req)
+
+        switch path {
+
         case "/api/me":
-            sendJSON(["ok": true, "user": NSNull()], conn)
-        case "/api/progress":
+            if let uid = uid, let u = db.user(uid) {
+                sendJSON(["ok": true, "user": u], conn)
+            } else {
+                sendJSON(["ok": true, "user": NSNull()], conn)
+            }
+
+        case "/api/register":
+            let name = ((body["name"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
+            let pass = (body["pass"] as? String) ?? ""
+            if name.count < 2 || name.count > 20 {
+                sendJSON(["ok": false, "msg": "用户名要 2~20 个字"], conn); return
+            }
+            if pass.count < 6 {
+                sendJSON(["ok": false, "msg": "密码至少 6 位"], conn); return
+            }
+            let r = db.register(name: name, pass: pass)
+            if let msg = r.1 {
+                sendJSON(["ok": false, "msg": msg], conn); return
+            }
+            let token = db.newSession(uid: r.0 ?? 0)
+            var payload: [String: Any] = ["ok": true]
+            if let u = db.user(r.0 ?? 0) { payload["user"] = u }
+            sendJSON(payload, conn, extra: cookieHeader(token))
+
+        case "/api/login":
+            let name = ((body["name"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
+            let pass = (body["pass"] as? String) ?? ""
+            let r = db.login(name: name, pass: pass)
+            if let msg = r.1 {
+                sendJSON(["ok": false, "msg": msg], conn); return
+            }
+            let token = db.newSession(uid: r.0 ?? 0)
+            var payload: [String: Any] = ["ok": true]
+            if let u = db.user(r.0 ?? 0) { payload["user"] = u }
+            sendJSON(payload, conn, extra: cookieHeader(token))
+
+        case "/api/logout":
+            db.deleteSession(currentToken(req))
+            sendJSON(["ok": true], conn, extra: cookieHeader(""))
+
+        case "/api/profile":
+            guard let uid = uid else {
+                sendJSON(["ok": false, "msg": "not logged in"], conn); return
+            }
+            let ok = db.updateProfile(uid: uid,
+                                      name: body["name"] as? String,
+                                      email: body["email"] as? String,
+                                      avatar: body["avatar"] as? String)
+            if !ok {
+                sendJSON(["ok": false, "msg": "这个名字已被占用"], conn); return
+            }
+            var payload: [String: Any] = ["ok": true]
+            if let u = db.user(uid) { payload["user"] = u }
+            sendJSON(payload, conn)
+
+        case "/api/history":
+            if req.method == "DELETE" {
+                if let uid = uid { db.clearHistory(uid: uid) }
+                sendJSON(["ok": true], conn); return
+            }
+            guard let uid = uid else {
+                sendJSON(["ok": true, "days": []], conn); return
+            }
             if req.method == "POST" {
+                let title = ((body["title"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
+                if title.isEmpty {
+                    sendJSON(["ok": false, "msg": "title required"], conn); return
+                }
+                db.addHistory(uid: uid, title: title,
+                              src: (body["src"] as? String) ?? "",
+                              ep: (body["ep"] as? String) ?? "",
+                              epi: (body["epi"] as? Int) ?? 0,
+                              epurl: String(((body["url"] as? String) ?? "").prefix(800)),
+                              cover: String(((body["cover"] as? String) ?? "").prefix(500)))
                 sendJSON(["ok": true], conn)
             } else {
-                sendJSON(["ok": true, "p": NSNull()], conn)
+                sendJSON(["ok": true, "days": db.historyDays(uid: uid)], conn)
             }
+
+        case "/api/progress":
+            guard let uid = uid else {
+                if req.method == "POST" {
+                    sendJSON(["ok": true], conn)
+                } else {
+                    sendJSON(["ok": true, "p": NSNull()], conn)
+                }
+                return
+            }
+            if req.method == "POST" {
+                let key = String(((body["key"] as? String) ?? "").prefix(300))
+                if key.isEmpty { sendJSON(["ok": false, "msg": "key required"], conn); return }
+                db.saveProgress(uid: uid, key: key,
+                                title: (body["title"] as? String) ?? "",
+                                src: (body["src"] as? String) ?? "",
+                                cover: (body["cover"] as? String) ?? "",
+                                epi: (body["epi"] as? Int) ?? 0,
+                                epname: (body["epname"] as? String) ?? "",
+                                pos: (body["pos"] as? Double) ?? 0,
+                                dur: (body["dur"] as? Double) ?? 0)
+                sendJSON(["ok": true], conn)
+            } else {
+                let key = queryValue(req.query, "key")?.removingPercentEncoding ?? ""
+                if let p = db.progress(uid: uid, key: key) {
+                    sendJSON(["ok": true, "p": p], conn)
+                } else {
+                    sendJSON(["ok": true, "p": NSNull()], conn)
+                }
+            }
+
+        case "/api/fav":
+            guard let uid = uid else {
+                if req.method == "POST" {
+                    sendJSON(["ok": false, "msg": "not logged in"], conn)
+                } else {
+                    sendJSON(["ok": true, "fav": false], conn)
+                }
+                return
+            }
+            if req.method == "POST" {
+                let key = String(((body["key"] as? String) ?? "").prefix(300))
+                if key.isEmpty { sendJSON(["ok": false, "msg": "key required"], conn); return }
+                let fav = db.toggleFav(uid: uid, key: key,
+                                       title: (body["title"] as? String) ?? "",
+                                       src: (body["src"] as? String) ?? "",
+                                       cover: (body["cover"] as? String) ?? "",
+                                       remark: (body["remark"] as? String) ?? "",
+                                       url: (body["url"] as? String) ?? "")
+                sendJSON(["ok": true, "fav": fav], conn)
+            } else {
+                let key = queryValue(req.query, "key")?.removingPercentEncoding ?? ""
+                let fav = key.isEmpty ? false : db.isFav(uid: uid, key: key)
+                sendJSON(["ok": true, "fav": fav], conn)
+            }
+
         case "/api/favs":
-            sendJSON(["ok": true, "favs": []], conn)
-        case "/api/history":
-            sendJSON(["ok": true, "days": []], conn)
+            guard let uid = uid else {
+                sendJSON(["ok": true, "list": []], conn); return
+            }
+            sendJSON(["ok": true, "list": db.favs(uid: uid)], conn)
+
         case "/api/can-qita":
             sendJSON(["ok": true, "allow": false], conn)
+
         case "/api/cats":
             sendJSON(["ok": true, "cats": []], conn)
-        case "/api/login":
-            sendJSON(["ok": true, "user": ["name": "ios"]], conn)
+
+        case "/api/search/log", "/api/search/clear", "/api/search/del":
+            sendJSON(["ok": true, "list": []], conn)
+
         default:
             sendJSON(["ok": true], conn)
         }
@@ -345,9 +517,14 @@ final class LocalHTTPServer {
         return nil
     }
 
-    private func sendJSON(_ obj: [String: Any], _ conn: NWConnection) {
+    private func sendJSON(_ obj: [String: Any], _ conn: NWConnection,
+                          extra: [String: String] = [:]) {
         let data = (try? JSONSerialization.data(withJSONObject: obj, options: [])) ?? Data("{}".utf8)
-        send(data: data, mime: "application/json; charset=utf-8", path: "/api", conn)
+        var headers = extra
+        headers["Access-Control-Allow-Origin"] = "*"
+        headers["Cache-Control"] = "no-store"
+        respond(code: 200, mime: "application/json; charset=utf-8",
+                body: data, extra: headers, conn)
     }
 
     private func sendText(_ text: String, _ code: Int, _ conn: NWConnection) {
