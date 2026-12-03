@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>关于 · 小宇影视</title>
+<link rel="stylesheet" href="index/ui.css">
+<style>
+  body{margin:0;background:#0b0b0e;color:#eee;font:15px/1.75 -apple-system,"PingFang SC",sans-serif;
+       padding:calc(env(safe-area-inset-top,0px) + 28px) 22px calc(env(safe-area-inset-bottom,0px) + 28px)}
+  .wrap{max-width:560px;margin:0 auto}
+  h1{font-size:22px;margin:0 0 4px;color:#e8b04b;font-weight:700}
+  .sub{color:#8b8b96;font-size:13px;margin-bottom:26px}
+  .card{background:#15151b;border:1px solid #24242e;border-radius:16px;padding:18px 18px 6px;margin-bottom:16px}
+  .card h2{font-size:14px;color:#cfcfd8;margin:0 0 10px;font-weight:600}
+  .row{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid #20202a;font-size:14px}
+  .row:first-of-type{border-top:none}
+  .row span:first-child{color:#8b8b96}
+  .row span:last-child{color:#dcdce4;text-align:right;max-width:62%}
+  p{color:#a7a7b3;font-size:13.5px;margin:8px 0 12px}
+  a.back{display:block;text-align:center;margin:22px 0 0;padding:14px;border-radius:14px;
+         background:#e8b04b;color:#111;text-decoration:none;font-weight:600;font-size:15px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>小宇影视</h1>
+  <div class="sub">iOS 版 · 自带本地服务，运行时联网取片</div>
+
+  <div class="card">
+    <h2>运行方式</h2>
+    <p>App 内运行着一个只监听本机（127.0.0.1）的微型服务，负责把影片列表请求转发到资源站、
+       并把视频直链交给系统播放器。和电脑版、安卓版的运行方式一致：不经过任何中转服务器，
+       也不依赖预先下载的数据。</p>
+  </div>
+
+  <div class="card">
+    <h2>版本信息</h2>
+    <div class="row"><span>客户端</span><span>iOS 1.0</span></div>
+    <div class="row"><span>最低系统</span><span>iOS 12.0</span></div>
+    <div class="row"><span>数据来源</span><span>各公开采集接口</span></div>
+    <div class="row"><span>本地存储</span><span>不保存账号与历史</span></div>
+  </div>
+
+  <div class="card">
+    <h2>说明</h2>
+    <p>本版本没有账号体系，因此不提供登录、播放历史与追剧清单；播放器内的选集与进度在本次播放期间有效。
+       所有影片信息与视频流均来自第三方接口，App 本身不存储任何影片文件。</p>
+  </div>
+
+  <a class="back" href="index/tuijian.html">返回推荐</a>
+</div>
+</body>
+</html>
