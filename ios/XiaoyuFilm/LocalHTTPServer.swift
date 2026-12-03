@@ -358,7 +358,18 @@ final class LocalHTTPServer {
             sendJSON(["ok": false, "error": "bad url"], conn)
             return
         }
-        fetch(target, conn, allowDowngrade: true)
+        // 统一走 load：带 UA/Referer、失败重试，比原来那套单独的 fetch 更皮实
+        load(target, timeout: 22) { [weak self] data, resp, err in
+            guard let self = self else { return }
+            guard let data = data, err == nil else {
+                self.sendJSON(["ok": false,
+                               "error": err?.localizedDescription ?? "empty"], conn)
+                return
+            }
+            var mime = "application/json; charset=utf-8"
+            if let ct = resp?.mimeType, !ct.isEmpty { mime = ct }
+            self.send(data: data, mime: mime, path: "/proxy", conn)
+        }
     }
 
     // MARK: - HLS 真代理
@@ -643,14 +654,15 @@ final class LocalHTTPServer {
     }
 
     /// 同步取一次（只给 /speed 用，跑在并发队列上，不占主线程）
+    /// attempt/retry 都取上限 = 只试一次，测速要的是快，不是死磕
     private func fetchSync(_ url: URL, timeout: TimeInterval) -> (Data?, HTTPURLResponse?) {
         var out: (Data?, HTTPURLResponse?) = (nil, nil)
         let sem = DispatchSemaphore(value: 0)
-        load(url, timeout: timeout) { d, r, _ in
+        load(url, attempt: 2, retry: 2, timeout: timeout) { d, r, _ in
             out = (d, r)
             sem.signal()
         }
-        _ = sem.wait(timeout: .now() + timeout + 8)
+        _ = sem.wait(timeout: .now() + timeout + 6)
         return out
     }
 
