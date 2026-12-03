@@ -336,11 +336,29 @@
     }
   }
 
+  // 记住最近一次登录的用户，下次进页面先按它渲染，不再闪「未登录」
+  function saveMe(u) {
+    me = u || null;
+    try {
+      if (me) { localStorage.setItem('fp_me', JSON.stringify(me)); }
+      else { localStorage.removeItem('fp_me'); }
+    } catch (e) {}
+  }
+
   function loadMe() {
+    if (!me) {
+      try {
+        var c = localStorage.getItem('fp_me');
+        if (c) { me = JSON.parse(c); renderUser(); }
+      } catch (e) {}
+    }
     apiFetch('/api/me', { cache: 'no-store' })
       .then(function (r) { return r.json(); })
-      .then(function (d) { me = d.user || null; renderUser(); })
-      .catch(function () { me = null; renderUser(); });
+      .then(function (d) {
+        if (d && d.user) { saveMe(d.user); }
+        renderUser();
+      })
+      .catch(function () { renderUser(); });
   }
 
   function submit() {
@@ -357,7 +375,12 @@
     }).then(function (r) { return r.json(); })
       .then(function (d) {
         $('uBtn').disabled = false;
-        if (d.ok) { $('fPass').value = ''; loadMe(); }
+        if (d.ok) {
+          $('fPass').value = '';
+          // 服务端已经把用户信息带回来了，先直接上屏，不等 /api/me
+          if (d.user) { saveMe(d.user); renderUser(); }
+          loadMe();
+        }
         else { msg(d.msg || '操作失败'); }
       })
       .catch(function () { $('uBtn').disabled = false; msg('网络错误，检查一下连接'); });
@@ -365,7 +388,7 @@
 
   function logout() {
     apiFetch('/api/logout', { method: 'POST' }).then(function () {
-      me = null; renderUser();
+      saveMe(null); renderUser();
     });
   }
 
@@ -568,5 +591,6 @@
 
   loadMe();
 </script>
+<div style="text-align:center;font-size:11px;color:rgba(255,255,255,.22);padding:14px 0 24px">build 1203-2150</div>
 </body>
 </html>
