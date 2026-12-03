@@ -77,6 +77,7 @@
   .tabitem svg{width:22px;height:22px;margin-bottom:3px}
   .tabitem.on{color:var(--gold)}
 </style>
+<script src="/fpapi.js?v=3"></script>
 </head>
 <body>
 <div class="wrap">
@@ -130,6 +131,7 @@
 </nav>
 
 <script>
+var apiFetch = window.apiFetch || function (u, o) { return fetch(u, o); };
   var me = null;
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -196,7 +198,7 @@
   }
 
   function loadHist() {
-    fetch('/api/history', { cache: 'no-store' })
+    apiFetch('/api/history', { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (d) { renderHist(d.days || []); })
       .catch(function () {
@@ -205,7 +207,7 @@
   }
 
   // 跟用户页一样先确认登录态，没登录给个去登录的入口
-  fetch('/api/me', { cache: 'no-store' })
+  apiFetch('/api/me', { cache: 'no-store' })
     .then(function (r) { return r.json(); })
     .then(function (d) {
       me = d.user || null;
