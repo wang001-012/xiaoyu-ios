@@ -86,7 +86,7 @@ if (!Promise.allSettled) {
 // 资源站接口不返回 Access-Control-Allow-Origin，浏览器直连会被同源策略拦。
 // 用 serve.py 起的服务自带 /proxy?url= 反代，探测到就走它。
 async function detectProxy() {
-  if (!/^(https?|fpsite):$/.test(location.protocol)) return false;   // iOS 壳用自定义 scheme 提供本地页面与代理
+  if (!/^https?:$/.test(location.protocol)) return false;
   try {
     const r = await fetch('/__alive', { cache: 'no-store' });
     const j = await r.json();
