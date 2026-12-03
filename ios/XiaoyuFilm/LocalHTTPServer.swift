@@ -408,7 +408,14 @@ final class LocalHTTPServer {
 
         case "/api/history":
             if req.method == "DELETE" {
-                if let uid = uid { db.clearHistory(uid: uid) }
+                if let uid = uid {
+                    let idStr = queryValue(req.query, "id") ?? ""
+                    if let hid = Int(idStr) {
+                        db.deleteHistory(uid: uid, id: hid)
+                    } else {
+                        db.clearHistory(uid: uid)
+                    }
+                }
                 sendJSON(["ok": true], conn); return
             }
             guard let uid = uid else {
@@ -492,7 +499,12 @@ final class LocalHTTPServer {
             sendJSON(["ok": true, "list": db.favs(uid: uid)], conn)
 
         case "/api/can-qita":
-            sendJSON(["ok": true, "allow": false], conn)
+            var allow = false
+            if let uid = uid, let u = db.user(uid),
+               let n = u["name"] as? String, n == "1292243215" {
+                allow = true
+            }
+            sendJSON(["ok": true, "allow": allow], conn)
 
         case "/api/cats":
             sendJSON(["ok": true, "cats": []], conn)
