@@ -138,6 +138,7 @@ final class LocalHTTPServer {
         guard let head = String(data: headData, encoding: .utf8) else { return nil }
 
         var lines = head.components(separatedBy: "\r\n")
+        if lines.count < 2 { lines = head.components(separatedBy: "\n") }
         guard !lines.isEmpty else { return nil }
         let first = lines.removeFirst().components(separatedBy: " ")
         guard first.count >= 2 else { return nil }
@@ -161,22 +162,61 @@ final class LocalHTTPServer {
 
         let bodyStart = sep.upperBound
         var body = data.count > bodyStart ? data.subdata(in: bodyStart..<data.count) : Data()
-        if let lenStr = headers["content-length"], let len = Int(lenStr) {
+
+        // WKWebView 发 POST 时常用 Transfer-Encoding: chunked，不带 Content-Length。
+        // 只认 Content-Length 的话，body 会被当成空 / 混进 chunk 头，JSON 解析失败，
+        // 服务端拿到的 name、pass 全是空串 —— 表现就是「点登录没反应」。
+        if let te = headers["transfer-encoding"], te.lowercased().contains("chunked") {
+            guard let plain = dechunk(body) else { return nil }   // 还没收全，继续等
+            body = plain
+        } else if let lenStr = headers["content-length"], let len = Int(lenStr) {
             if body.count < len { return nil }     // 还没收全，继续等
             body = body.subdata(in: 0..<len)
         }
         return Request(method: method, path: path, query: query, headers: headers, body: body)
     }
 
-    private func rangeOfHeaderEnd(_ data: Data) -> Range<Data.Index>? {
-        let pattern: [UInt8] = [13, 10, 13, 10]
+    /// 解 HTTP/1.1 分块传输；数据不完整时返回 nil，让调用方继续收
+    private func dechunk(_ data: Data) -> Data? {
         let bytes = [UInt8](data)
-        if bytes.count < 4 { return nil }
+        var out = Data()
         var i = 0
+        while i < bytes.count {
+            // 读一行：<hex 长度>[;扩展]\r\n
+            var j = i
+            while j + 1 < bytes.count, !(bytes[j] == 13 && bytes[j + 1] == 10) { j += 1 }
+            if j + 1 >= bytes.count { return nil }
+            guard let line = String(bytes: bytes[i..<j], encoding: .utf8) else { return nil }
+            let sizePart = line.components(separatedBy: ";").first ?? ""
+            guard let size = Int(sizePart.trimmingCharacters(in: .whitespaces), radix: 16) else { return nil }
+            i = j + 2
+            if size == 0 { return out }                        // 末块
+            if i + size > bytes.count { return nil }            // 数据还没到齐
+            out.append(contentsOf: bytes[i..<(i + size)])
+            i += size
+            if i + 1 >= bytes.count { return nil }
+            guard bytes[i] == 13, bytes[i + 1] == 10 else { return nil }
+            i += 2
+        }
+        return nil
+    }
+
+    private func rangeOfHeaderEnd(_ data: Data) -> Range<Data.Index>? {
+        let bytes = [UInt8](data)
+        if bytes.count < 2 { return nil }
+        var i = 0
+        // 标准 CRLFCRLF
         while i + 3 < bytes.count {
-            if bytes[i] == pattern[0], bytes[i+1] == pattern[1],
-               bytes[i+2] == pattern[2], bytes[i+3] == pattern[3] {
+            if bytes[i] == 13, bytes[i+1] == 10, bytes[i+2] == 13, bytes[i+3] == 10 {
                 return i..<(i + 4)
+            }
+            i += 1
+        }
+        // 少数客户端只发 LFLF
+        i = 0
+        while i + 1 < bytes.count {
+            if bytes[i] == 10, bytes[i+1] == 10 {
+                return i..<(i + 2)
             }
             i += 1
         }
@@ -188,6 +228,16 @@ final class LocalHTTPServer {
     private func route(_ req: Request, _ conn: NWConnection) {
         let path = req.path
 
+        if !path.hasPrefix("/proxy"), !path.hasPrefix("/hls"), path != "/__alive" {
+            note("\(req.method) \(path) cl=\(req.headers["content-length"] ?? "-") "
+                + "te=\(req.headers["transfer-encoding"] ?? "-") body=\(req.body.count)B "
+                + "tk=\(currentToken(req).isEmpty ? "-" : "yes")")
+        }
+
+        if path == "/__diag" {
+            sendDiag(conn)
+            return
+        }
         if path == "/__alive" {
             sendJSON(["ok": true, "proxy": true, "dlna": false, "user": NSNull()], conn)
             return
@@ -236,7 +286,30 @@ final class LocalHTTPServer {
             sendText("404", 404, conn)
             return
         }
+        // HTML 里注入一小段桥接脚本：给 /api/* 自动带登录令牌、回存新令牌、请求超时兜底。
+        // 站点文件本身不用改，网页版 / 安卓版继续用 cookie，不受影响。
+        if (full as NSString).pathExtension.lowercased() == "html",
+           let html = String(data: data, encoding: .utf8) {
+            send(data: Data(injectBridge(html).utf8),
+                 mime: "text/html; charset=utf-8", path: rel, conn)
+            return
+        }
         send(data: data, mime: mimeType(full), path: rel, conn)
+    }
+
+    private func injectBridge(_ html: String) -> String {
+        let tag = "<script>" + LocalHTTPServer.bridgeJS + "</script>"
+        if let r = html.range(of: "</head>") {
+            var s = html
+            s.replaceSubrange(r, with: tag + "</head>")
+            return s
+        }
+        if let r = html.range(of: "<body") {
+            var s = html
+            s.insert(contentsOf: tag, at: r.lowerBound)
+            return s
+        }
+        return tag + html
     }
 
     private func mimeType(_ path: String) -> String {
@@ -311,31 +384,77 @@ final class LocalHTTPServer {
     private let db = AppDatabase.shared
     private let cookieName = "fp_user"
 
-    private func currentUID(_ req: Request) -> Int? {
-        guard let raw = req.headers["cookie"] else { return nil }
-        for part in raw.components(separatedBy: ";") {
-            let kv = part.trimmingCharacters(in: .whitespaces).components(separatedBy: "=")
-            if kv.count >= 2, kv[0] == cookieName {
-                return db.sessionUser(kv[1])
-            }
-        }
-        return nil
+    // 最近请求记录（内存环形缓冲，用于 /__diag 自查，不落盘）
+    private let logLock = NSLock()
+    private var recent: [String] = []
+
+    private func note(_ s: String) {
+        let df = DateFormatter()
+        df.dateFormat = "HH:mm:ss"
+        logLock.lock()
+        recent.append("[\(df.string(from: Date()))] \(s)")
+        if recent.count > 60 { recent.removeFirst(recent.count - 60) }
+        logLock.unlock()
     }
 
+    private func recentLines() -> [String] {
+        logLock.lock(); defer { logLock.unlock() }
+        return recent
+    }
+
+    private func currentUID(_ req: Request) -> Int? {
+        let token = currentToken(req)
+        if token.isEmpty { return nil }
+        return db.sessionUser(token)
+    }
+
+    /// 三种来源都认：X-Fp-Token 头（页面脚本注入，最可靠）、
+    /// Authorization: Bearer、Cookie（网页版 / 安卓版走这条）
     private func currentToken(_ req: Request) -> String {
+        if let t = req.headers["x-fp-token"]?.trimmingCharacters(in: .whitespaces), !t.isEmpty {
+            return t
+        }
+        if let a = req.headers["authorization"]?.trimmingCharacters(in: .whitespaces),
+           a.lowercased().hasPrefix("bearer ") {
+            let t = String(a.dropFirst(7)).trimmingCharacters(in: .whitespaces)
+            if !t.isEmpty { return t }
+        }
         guard let raw = req.headers["cookie"] else { return "" }
         for part in raw.components(separatedBy: ";") {
-            let kv = part.trimmingCharacters(in: .whitespaces).components(separatedBy: "=")
-            if kv.count >= 2, kv[0] == cookieName { return kv[1] }
+            let kv = part.trimmingCharacters(in: .whitespaces).split(separator: "=", maxSplits: 1)
+            if kv.count == 2, kv[0] == cookieName {
+                return String(kv[1])
+            }
         }
         return ""
     }
 
     private func jsonBody(_ req: Request) -> [String: Any] {
-        guard !req.body.isEmpty,
-              let obj = try? JSONSerialization.jsonObject(with: req.body, options: []),
-              let d = obj as? [String: Any] else { return [:] }
-        return d
+        guard !req.body.isEmpty else { return [:] }
+        if let obj = try? JSONSerialization.jsonObject(with: req.body, options: []),
+           let d = obj as? [String: Any] { return d }
+
+        // 兜底一：body 里混进了分块残留 / 其他字节，截出最外层 { ... }
+        if let s = String(data: req.body, encoding: .utf8),
+           let a = s.firstIndex(of: "{"), let b = s.lastIndex(of: "}"), a < b {
+            let sub = String(s[a...b])
+            if let obj = try? JSONSerialization.jsonObject(with: Data(sub.utf8)),
+               let d = obj as? [String: Any] { return d }
+        }
+
+        // 兜底二：表单提交 a=b&c=d
+        if let s = String(data: req.body, encoding: .utf8), s.contains("=") {
+            var d: [String: Any] = [:]
+            for pair in s.components(separatedBy: "&") {
+                let kv = pair.components(separatedBy: "=")
+                if kv.count >= 2 {
+                    d[kv[0].removingPercentEncoding ?? kv[0]] =
+                        (kv[1...].joined(separator: "=")).removingPercentEncoding ?? kv[1]
+                }
+            }
+            return d
+        }
+        return [:]
     }
 
     private func cookieHeader(_ token: String) -> [String: String] {
@@ -352,9 +471,9 @@ final class LocalHTTPServer {
 
         case "/api/me":
             if let uid = uid, let u = db.user(uid) {
-                sendJSON(["ok": true, "user": u], conn)
+                sendJSON(["ok": true, "user": u, "token": currentToken(req)], conn)
             } else {
-                sendJSON(["ok": true, "user": NSNull()], conn)
+                sendJSON(["ok": true, "user": NSNull(), "token": ""], conn)
             }
 
         case "/api/register":
@@ -371,19 +490,25 @@ final class LocalHTTPServer {
                 sendJSON(["ok": false, "msg": msg], conn); return
             }
             let token = db.newSession(uid: r.0 ?? 0)
-            var payload: [String: Any] = ["ok": true]
+            var payload: [String: Any] = ["ok": true, "token": token]
             if let u = db.user(r.0 ?? 0) { payload["user"] = u }
             sendJSON(payload, conn, extra: cookieHeader(token))
 
         case "/api/login":
             let name = ((body["name"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
             let pass = (body["pass"] as? String) ?? ""
+            if name.isEmpty {
+                note("login: empty name, body=\(req.body.count)B")
+                sendJSON(["ok": false, "msg": "请输入用户名"], conn); return
+            }
             let r = db.login(name: name, pass: pass)
             if let msg = r.1 {
+                note("login fail: \(name) / \(msg)")
                 sendJSON(["ok": false, "msg": msg], conn); return
             }
             let token = db.newSession(uid: r.0 ?? 0)
-            var payload: [String: Any] = ["ok": true]
+            note("login ok: \(name) uid=\(r.0 ?? 0)")
+            var payload: [String: Any] = ["ok": true, "token": token]
             if let u = db.user(r.0 ?? 0) { payload["user"] = u }
             sendJSON(payload, conn, extra: cookieHeader(token))
 
@@ -515,6 +640,105 @@ final class LocalHTTPServer {
         default:
             sendJSON(["ok": true], conn)
         }
+    }
+
+    // MARK: - 页面桥接脚本
+
+    /// 注入到每个 HTML 的 <head> 里。只做三件事：
+    ///   1. /api/* 请求自动带 X-Fp-Token（不依赖 WKWebView 是否收下 127.0.0.1 的 cookie）
+    ///   2. 响应里出现 token 就回存 localStorage，下次请求接着用
+    ///   3. /api/* 超过 12 秒算失败，避免登录按钮永久卡在禁用态
+    private static let bridgeJS = #"""
+(function () {
+  try {
+    var KEY = 'fp_token';
+    function getTok() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
+    function setTok(t) {
+      try { if (t) { localStorage.setItem(KEY, t); } else { localStorage.removeItem(KEY); } } catch (e) {}
+    }
+    var raw = window.fetch;
+    if (!raw) { return; }
+
+    function withTimeout(p, ms) {
+      return new Promise(function (res, rej) {
+        var done = false;
+        var t = setTimeout(function () { if (!done) { done = true; rej(new Error('timeout')); } }, ms);
+        p.then(function (v) { if (!done) { done = true; clearTimeout(t); res(v); } },
+               function (e) { if (!done) { done = true; clearTimeout(t); rej(e); } });
+      });
+    }
+
+    window.fetch = function (input, init) {
+      init = init || {};
+      var url = (typeof input === 'string') ? input : ((input && input.url) || '');
+      var full = (url.indexOf('http') === 0) ? url
+               : (location.origin + (url.charAt(0) === '/' ? url : '/' + url));
+      var isApi = full.indexOf(location.origin + '/api/') === 0;
+
+      if (isApi) {
+        var h = null;
+        try { h = new Headers(init.headers || {}); } catch (e) { h = null; }
+        var tok = getTok();
+        if (h && tok && !h.has('X-Fp-Token')) { h.set('X-Fp-Token', tok); }
+        if (h) { init.headers = h; }
+        if (init.credentials === undefined) { init.credentials = 'same-origin'; }
+      }
+
+      var p = raw.call(window, input, init);
+      if (!isApi) { return p; }
+      p = withTimeout(p, 12000);
+
+      return p.then(function (res) {
+        try {
+          var ct = (res && res.headers && res.headers.get('Content-Type')) || '';
+          if (res && ct.indexOf('json') >= 0) {
+            res.clone().json().then(function (d) {
+              if (!d) { return; }
+              if (typeof d.token === 'string' && d.token) { setTok(d.token); }
+              if (full.indexOf('/api/logout') >= 0) { setTok(''); }
+              if (d.ok === false && d.msg) { window.__fpLastError = d.msg; }
+            }).catch(function () {});
+          }
+        } catch (e) {}
+        return res;
+      });
+    };
+
+    window.__fpDiag = function () {
+      return raw.call(window, '/__diag', { cache: 'no-store' })
+        .then(function (r) { return r.text(); });
+    };
+
+    // 启动时同步一次会话：cookie 还有效就把令牌搬进 localStorage
+    setTimeout(function () {
+      raw.call(window, '/api/me', { cache: 'no-store', headers: { 'X-Fp-Token': getTok() } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { if (d && typeof d.token === 'string' && d.token) { setTok(d.token); } })
+        .catch(function () {});
+    }, 300);
+  } catch (e) {}
+})();
+"""#
+
+    // MARK: - 自查接口
+
+    private func sendDiag(_ conn: NWConnection) {
+        let users = db.rows("SELECT COUNT(*) AS c FROM users", []).first?["c"] ?? 0
+        let sess = db.rows("SELECT COUNT(*) AS c FROM sessions", []).first?["c"] ?? 0
+        let names = db.rows("SELECT name FROM users ORDER BY id DESC LIMIT 10", [])
+            .map { ($0["name"] as? String) ?? "" }
+        var info: [String: Any] = [
+            "ok": true,
+            "port": Int(port),
+            "users": users,
+            "sessions": sess,
+            "recentUsers": names,
+            "log": recentLines(),
+        ]
+        if let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+            info["db"] = dir.appendingPathComponent("xiaoyu.db").path
+        }
+        sendJSON(info, conn)
     }
 
     // MARK: - 响应
