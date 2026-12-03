@@ -11,6 +11,7 @@
 		AA00000000000000000000B2 /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000A6 /* ViewController.swift */; };
 		AA00000000000000000000F2 /* LocalHTTPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000F1 /* LocalHTTPServer.swift */; };
 		AA00000000000000000000F4 /* site in Resources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000F3 /* site */; };
+		AA00000000000000000000F6 /* AppDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000F5 /* AppDatabase.swift */; };
 		AA00000000000000000000B4 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000A9 /* LaunchScreen.storyboard */; };
 /* End PBXBuildFile section */
 
@@ -19,6 +20,7 @@
 		AA00000000000000000000A6 /* ViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewController.swift; sourceTree = "<group>"; };
 		AA00000000000000000000F1 /* LocalHTTPServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalHTTPServer.swift; sourceTree = "<group>"; };
 		AA00000000000000000000F3 /* site */ = {isa = PBXFileReference; lastKnownFileType = folder; path = site; sourceTree = "<group>"; };
+		AA00000000000000000000F5 /* AppDatabase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDatabase.swift; sourceTree = "<group>"; };
 		AA00000000000000000000A8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AA00000000000000000000A9 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		AA00000000000000000000E1 /* XiaoyuFilm.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = XiaoyuFilm.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -49,6 +51,7 @@
 				AA00000000000000000000A5 /* AppDelegate.swift */,
 				AA00000000000000000000A6 /* ViewController.swift */,
 				AA00000000000000000000F1 /* LocalHTTPServer.swift */,
+				AA00000000000000000000F5 /* AppDatabase.swift */,
 				AA00000000000000000000F3 /* site */,
 				AA00000000000000000000A9 /* LaunchScreen.storyboard */,
 				AA00000000000000000000A8 /* Info.plist */,
@@ -138,6 +141,7 @@
 				AA00000000000000000000B1 /* AppDelegate.swift in Sources */,
 				AA00000000000000000000B2 /* ViewController.swift in Sources */,
 				AA00000000000000000000F2 /* LocalHTTPServer.swift in Sources */,
+				AA00000000000000000000F6 /* AppDatabase.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -205,6 +209,10 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lsqlite3",
+				);
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.xiaoyu.filmplayer;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -224,6 +232,10 @@
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lsqlite3",
 				);
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.xiaoyu.filmplayer;
