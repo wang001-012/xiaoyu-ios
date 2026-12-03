@@ -723,8 +723,8 @@ final class LocalHTTPServer {
     // MARK: - 自查接口
 
     private func sendDiag(_ conn: NWConnection) {
-        let users = db.rows("SELECT COUNT(*) AS c FROM users", []).first?["c"] ?? 0
-        let sess = db.rows("SELECT COUNT(*) AS c FROM sessions", []).first?["c"] ?? 0
+        let users = (db.rows("SELECT COUNT(*) AS c FROM users", []).first?["c"] as? Int) ?? 0
+        let sess = (db.rows("SELECT COUNT(*) AS c FROM sessions", []).first?["c"] as? Int) ?? 0
         let names = db.rows("SELECT name FROM users ORDER BY id DESC LIMIT 10", [])
             .map { ($0["name"] as? String) ?? "" }
         var info: [String: Any] = [
